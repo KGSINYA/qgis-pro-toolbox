@@ -1,383 +1,392 @@
+# Pro Toolbox
+
 <div align="center">
 
 <img src="assets/logo.png" width="96" alt="Pro Toolbox 图标">
 
-<img src="docs/banner.svg" alt="Pro Toolbox — 热插拔式 QGIS 生产提效工具箱" width="100%">
+### QGIS 里的 AI 原生微应用工作台与热插拔容器
+
+**别再为每个小需求装一个插件。** 把一个 `.py` 文件丢进 `addons/`，它就会成为统一工作台里的一个干净 Tab——零样板代码、零插件管理器臃肿、零重启。
 
 [English](./README.md) | [简体中文](./README_zh.md)
 
-### 热插拔 · AI 自进化 · 零配置 · 抗崩溃
-
-**把 QGIS 变成一条可按需组装、用 AI 随时造工具的数字化生产线，而不是一台每次上新功能都要重装的软件。**
-
-[![QGIS](https://img.shields.io/badge/QGIS-%E2%89%A53.16-589632?style=flat-square&logo=qgis&logoColor=white)](https://qgis.org)
-[![Version](https://img.shields.io/badge/Release-v1.1.0-blue?style=flat-square)](https://github.com/KGSINYA/qgis-pro-toolbox/releases)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-2f9e8f?style=flat-square)](LICENSE)
-[![Python 3](https://img.shields.io/badge/Python-3.x-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-4b5563?style=flat-square)]()
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square)](https://github.com/KGSINYA/qgis-pro-toolbox/pulls)
-
-[🆕 v1.1.0 新特性](#-v110-重磅特性) · [📖 保姆级使用教程](#-保姆级实操教程新手必看) · [✨ 8大模块详解](#-8-大内置生产模块详解) · [🏗 架构一览](#-架构一览) · [🧩 3 分钟扩展](#-3-分钟扩展指南手写或用-ai-工坊皆可) · [📥 安装](#-安装) · [❓ FAQ](#-faq-常见问题解答)
+![QGIS](https://img.shields.io/badge/QGIS-%E2%89%A5%203.16-589632?style=flat-square&logo=qgis&logoColor=white)
+![License](https://img.shields.io/badge/License-GPL--3.0-blue?style=flat-square)
+![Python](https://img.shields.io/badge/Python-3.x-3776AB?style=flat-square&logo=python&logoColor=white)
+![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey?style=flat-square)
+![PRs](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.1.1-orange?style=flat-square)
 
 </div>
 
-> **English** — Pro Toolbox is a hot-swappable addon shell for QGIS: one 32-line `BaseAddon` contract, a multi-folder runtime scanner, an AI Module Studio, and offline wheels. Drop a `.py` file into `addons/`, click **Rescan**, and a new tab appears without restarting QGIS. Eight production modules ship in the box — crash-proof autosave with one-click restore, arrow-key layer cycling, numpad macro input, semi-automatic QA/QC, table-to-point mapping with batch map export, template-driven Word reports, a raster NoData cleaner, and an AI Module Studio — on top of a folder-based module library with collapsible horizontal bookmarks. No network calls, no telemetry.
-
-> **Pro Toolbox** 是一个支持「热插拔 + AI 自进化」的插件底座：一份 32 行的 `BaseAddon` 契约、一个支持多子文件夹分类的运行时扫描器、一组离线 wheel。把 `.py` 丢进 `addons/`，点一下 **🔄 重新扫描加载模块**，新 Tab 立刻出现，无需重启 QGIS。内置 8 个生产模块：防崩自动存档与一键回溯、方向键图层轮播、小键盘宏文本录入、半自动质检、表格转点与批量出图、Word 模板报表、影像去黑边与匀光、AI 模块创造工坊；再配上一套可折叠左侧分类书签栏与工作区管理器。不联网、不埋点。
-
 ---
 
-## 🆕 v1.1.0 重磅特性
+## 这是什么
 
-| 新特性 | 一句话核心价值 |
+Pro Toolbox 是一个 QGIS 的**微内核工作台**，而不是又一份插件合集。内核（`main.py`）只负责五件事：一个 Dock、一个 Tab 宿主、一个模块加载器、一个双语运行时、一个模块/工作区管理器。其余一切——自动存档、质检审查、表格转点、Word 报表、影像去黑边，甚至 AI 模块工坊——都是 `addons/` 下的**独立微应用**，运行时被发现并挂载。
+
+结果：8 个生产工具收在一个 Dock 里，按项目分组，免重启热插拔；任何会向大模型提需求的 GIS 从业者，都能用一个文件继续扩展它。
+
+| | |
 |---|---|
-| **✨ 99 · AI 模块创造工坊** | **把「我想要个小工具」变成 30 秒的事**：用大白话写下需求 → 一键复制自带基座接口规范的 AI 提示词 → 发给 DeepSeek/ChatGPT → 把生成的代码粘贴回来，工坊自动做 AST 语法与契约预检，一键写入 `addons/` 并热挂载成新 Tab！全程不重启 QGIS、不开代码编辑器！ |
-| **🔖 左侧分类书签栏 & ⚙️ 模块工作区管理器** | **彻底告别顶栏 Tab 拥挤与手动剪切 `.py` 文件**：支持在 `addons/` 下按文件夹分类存放模块；左侧书签栏文字**水平正向显示（绝不歪脖子）**，一键折叠/展开；支持将通用模块设为 **`📌 全局常驻`**、用勾选框启停模块、用 `⬆️/⬇️` 自由调整顺序，并可保存多套【任务工作区方案】1 秒切换！ |
-| **🖼️ 07 · 影像去黑边与匀光** | **专治正射影像 (DOM) 与历史扫描图的黑边/白边领口**：一键将 `0`（黑边）或 `255`（白边）写入附加 NoData，或将任意指定 RGB 像素精确透明化；支持开启**「自动监听新导入影像」**与双线性平滑重采样 + 对比度拉伸。 |
-| **🧪 无头 QGIS 冒烟测试套件** | 新增 `tests/test_plugin_smoke.py`，无头启动 QGIS 挂载全部 8 个模块，自动校验 UI 构建、分类子文件夹发现、工作区 JSON 持久化与中英文实时切换。 |
+| **内核** | `main.py`——一个 Dock、一个加载器、一个 i18n 运行时、一个工作区管理器 |
+| **微应用契约** | 继承 `BaseAddon`，设置 `title` / `order`，实现 `setup_ui()` 与 `unload()` |
+| **发现机制** | `addons/*.py` 及一层子文件夹；`_` 开头的文件名会被跳过 |
+| **组合方式** | 工作区（按项目）→ 分类（按流程）→ 置顶模块 |
+| **界面** | 运行时双语（中文 / English），无 `.ts` / `.qm` 编译步骤 |
+| **网络** | 无。无遥测、无云端调用、无 API Key |
+| **许可** | GPL-3.0-or-later |
 
 ---
 
-## 📖 保姆级实操教程（新手必看）
+## 💡 为什么需要它？架构哲学与降维打击
 
-最近版本新增了大量模块管理与 AI 造工具能力，哪怕你完全不懂编程，跟着下面 3 张流程表操作也能在 1 分钟内上手：
+在 AI 辅助编程时代，**任何人都能在几分钟内让大模型写出一个 50 行的 PyQGIS 小工具**。真正困难的已经不是“写工具”，而是“把工具放在哪”：怎么让它跑起来、怎么让二十个小工具不把 QGIS 顶栏塞爆、怎么把它交给同事而不必走一遍打包仪式。
 
-### 教程一：如何用【⚙️ 模块与分类管理】整理你的工具箱？（告别手动剪切文件）
+这正是本项目要解决的问题：不是“更多工具”，而是**装工具的容器**。
 
-当你安装的模块越来越多（比如既有日常通用模块，又有航拍专项模块、三调核查模块）时，按以下步骤管理：
+### QGIS 里组合工作的四种方式
 
-| 步骤 | 在界面上点哪里？ | 发生什么效果？ |
-|---|---|---|
-| **第 1 步：打开管理器** | 点击插件顶栏第一排的 **`⚙️ 模块与分类管理`**（或左侧书签底部的 **`⚙️ 整理归类模块`**） | 弹出可视化树形管理器，自动列出 `addons/` 根目录及 `01_通用核心模块`、`02_遥感影像处理` 等 4 个预设分类文件夹。 |
-| **第 2 步：把模块归入分类文件夹** | 在列表中点击选中某个模块（如 `07_影像去黑边`）→ 点击下方 **`📁 归入分类文件夹...`** → 选择 `02_遥感影像处理`（也可直接打字输入新文件夹名） | 插件自动在硬盘创建对应子文件夹并将 `.py` 移入；同时主界面**左侧书签栏**和**顶栏下拉框**会自动显示 `📂 02_遥感影像处理 (1)`！ |
-| **第 3 步：设置通用模块「📌 全局常驻」** | 选中你每天都要用的模块（如 `01_自动存档`）→ 点击下方 **`📌 切换全局常驻(通用)`** | 该模块状态变为 **`📌 全局常驻`**。以后无论你在左侧书签切换到哪个专项文件夹，常驻模块都会**始终跟随显示在最前面**！ |
-| **第 4 步：隐藏不用的模块 & 调整先后顺序** | • **不想显示某个模块**：直接取消勾选它前面的复选框 `⬜`<br>• **想调整 Tab 前后顺序**：选中模块点击 **`⬆️ 上移` / `⬇️ 下移`** | 完全不用去硬盘剪切文件，也不用去代码里改 `01_`、`02_` 序号！自定义排序优先级高于代码内置序号。 |
-| **第 5 步：保存专属「任务工作区」** | 点击管理器右上角 **`➕ 新建工作区方案`**（例如输入 `🛩️ 航拍修图模式`），勾选该任务需要的跨文件夹模块组合，点击右下角 **`✅ 保存配置并立即刷新界面`** | 以后在主界面左边点一下书签（或顶栏下拉框选一下），0.1 秒切换整套面板！平时嫌左边书签占地方？点一下 **`◀ 收起左侧书签`** 即可完全折叠隐藏！ |
+| 维度 | QGIS 插件管理器 | Processing 工具箱 | 用户配置（Profiles） | **Pro Toolbox** |
+|---|---|---|---|---|
+| **组合单元** | 一整个插件：目录、`__init__.py`、`metadata.txt`、图标、注册、重启 | 一个 Processing 算法：一次性弹窗，没有常驻 UI | 整个 QGIS 状态：插件、工具栏、设置，**还要新开进程** | **一个 `.py` 微应用**：继承 `BaseAddon`，丢进去，重新扫描 |
+| **新增一个 50 行工具的成本** | 脚手架 + 元数据 + 打包 ZIP + 重启 + 重新启用；20 个工具 = 20 个工具栏按钮 + 更慢的启动 | 写脚本、包一层算法；仍然没有 Dock、没有全局快捷键 | 不适用（配置切换的是整套环境） | **一个文件、零样板、统一 Dock 里的一个 Tab、无需重启** |
+| **UI 与交互能力** | 每个插件自带 Dock/工具栏，重复建设 | 模态对话框：无法常驻屏幕、无法监听全局按键、无法响应实时选择集 | 无（纯环境切换） | **常驻交互式 Dock**：全局快捷键（`F4`/`F5`）、画布实时选择、进度仪表盘、地图工具、内联表单 |
+| **按项目组合与热重载** | 只能启停整插件，实际都要重启 | 不适用 | 切换配置要重启 QGIS，公共上下文丢失 | **按项目工作区**：只启用本作业需要的模块，其余保持未挂载；原地热重载，不重启 |
 
----
+### 1. 突破插件管理器 —— 单文件微应用协议
 
-### 教程二：如何用【✨ 99. 模块工坊】让 AI 在 30 秒内为你造一个专属新工具？
+官方插件体系是为**重量级、独立发版的大软件**设计的。一个 50 行的小工具，仍然需要目录、`__init__.py`、`metadata.txt`、图标、工具栏按钮，以及一次 QGIS 重启。乘以团队里二十个小工具，就是顶栏爆炸、启动变慢，和一堆没人维护的半成品插件。
 
-不需要懂 PyQGIS 接口，工坊已经把本插件的底层契约（`BaseAddon`、`setup_ui`、`tr()` 双语包装）全部写进了提示词生成器里：
-
-| 步骤 | 操作动作 | 防踩坑说明 |
-|---|---|---|
-| **第 1 步：写下你的想法并复制提示词** | 切换到最后一个 Tab **`✨ 模块工坊 (AI造工具)`**：<br>1. 填写模块文件名（默认自动顺延编号，如 `08_my_custom_tool.py`）和 Tab 标题。<br>2. 在第一个输入框用大白话描述需求（例如：*“做一个批量导出工具，把当前选中的矢量图层按指定字段拆分为多个 GeoJSON 文件并显示进度条”*）。<br>3. 点击蓝色按钮 **`📋 一键生成【防报错基座匹配提示词】并复制到剪贴板`**。 | 千万不要自己去跟 AI 空口聊“帮我写个QGIS插件”，一定要点这个蓝色按钮！它会把主程序的 `setup_ui(parent_widget)` 挂载规范一起复制给 AI，确保生成的代码 100% 匹配本工具箱。 |
-| **第 2 步：发给任意 AI 并粘贴代码热挂载** | 1. 打开 DeepSeek / ChatGPT / Claude / Kimi，直接粘贴发送。<br>2. 把 AI 回复的 Python 代码复制回来，直接粘贴进工坊**第二步的代码框**里（哪怕带着 Markdown 代码块标记也没关系，工坊会自动剥离）。<br>3. 点击绿色按钮 **`⚡ 校验代码、写入 addons 并立即热加载！`**。 | 工坊会先用 Python AST 抽象语法树检查代码是否有语法错误、是否漏写了 `BaseAddon` 和 `setup_ui`；预检通过后自动保存并触发热加载，**新工具 Tab 当场出现在上方标签栏**！ |
-
----
-
-### 教程三：如何用【🖼️ 07. 影像去黑边】一秒消除 TIF 正射影像的黑边/白边？
-
-航拍拼接正射影像（DOM）或历史扫描图导入 QGIS 后，四周往往有一圈难看的黑色（`RGB=0,0,0`）或白色（`RGB=255,255,255`）无效边框：
-
-| 场景 | 操作步骤 |
-|---|---|
-| **快速去黑边 / 去白边** | 切换到 **`🖼️ 07. 影像去黑边`** → 选择要处理的范围（`当前选中的栅格图层` 或 `工程中的所有栅格图层`）→ 点击 **`⬛ 一键去除黑边 (NoData = 0)`** 或 **`⬜ 一键去除白边 (NoData = 255)`**。瞬间全部透明！ |
-| **自动化省心流（推荐）** | 勾选面板下方的 **`⚡ 自动为新导入的栅格图层去除黑边 (NoData=0)`**。开启后，你往 QGIS 里拖入任何新 TIF 影像，插件会在后台自动帮它去黑边并刷新画布，连按钮都不用点！ |
-| **影像锯齿发虚 / 偏暗** | 点击 **`✨ 一键开启平滑重采样 + 最小最大对比度拉伸`**，自动为影像启用双线性平滑插值（Bilinear）与动态范围拉伸；做错任何一步，点 **`🔄 还原默认渲染`** 即可恢复原状。 |
-
----
-
-## 🎯 为什么是 Pro Toolbox？
-
-内业数字化真正的成本，从来不是「软件功能不够」，而是**重复动作 × 每天 8 小时 × 每一次意外崩溃**。
-
-| 现场的真实痛点 | 常见做法 | Pro Toolbox 的做法 |
-| --- | --- | --- |
-| 连续作业一下午，QGIS 崩一次 = 半天白干 | 手动另存，靠记性 | 定时把**正在编辑的图层**快照成独立 GPKG，按数量轮转，一键回溯成新图层 |
-| 影像/矢量比对要在图层面板里点来点去 | 鼠标点 4 次才切一张 | `←` / `→` 在组内轮播，画布顶部 OSD 提示，视线不用离开作业区 |
-| 属性表里反复复制粘贴同一段话 | 输入法词库、复制粘贴 | 小键盘 `1–5` 直出长文本 + 自动回车，Win32 级注入，不抢 QGIS 快捷键 |
-| 质检靠肉眼翻页、靠纸单勾选 | 人工比对 | `F4` 标记合格 → 自动缩放并跳到下一个未检要素 |
-| Excel 坐标要变成图、再批量出图 | 跨 3 个软件 + 手工 | 表格转点、SHP 导出、96/150/300 DPI 批量出图一条龙 |
-| 每个项目都要重做 Word 报表 | 复制粘贴到吐 | 拿现有 `.docx` 当模板，按表头映射字段与照片，批量生成 |
-| 正射影像一圈大黑边遮挡底图 | 逐个右键属性手填透明值 | 一键批量设 NoData / RGB 透明，还能自动监听新拖入的影像 |
-| 临时缺一个批处理小功能 | 等开发排期、重装插件 | 打开 99 模块工坊，30 秒让 AI 生成并热挂载到面板 |
-
----
-
-## ✨ 8 大内置生产模块详解
-
-| # | 模块名称 | 交互入口 | 解决什么痛点 | 核心功能与产出行为 |
-| --- | --- | --- | --- | --- |
-| **01** | 💾 **自动存档 & 一键回溯** | Dock 面板 | 崩溃、误删导致数小时编辑成果丢失 | 自动扫描处于编辑状态的矢量图层，定时快照为 `Backup_YYYYmmdd_HHMMSS/<图层>.gpkg`；支持设置最大保留份数自动轮转删旧；支持选中任意历史时间点**一键挂载回当前工程**比对找回。 |
-| **02** | 🗂️ **图层轮播** | `←` / `→` 方向键 | 多期历史影像/方案对比时来回点图层树 | 锁定目标图层组后，按左右方向键在组内单选轮播切换可见性；画布顶部弹出半透明 OSD 横幅提示当前图层名，支持切换时自动缩放到图层范围。 |
-| **03** | ⌨️ **小键盘宏录入** | `Numpad 1–5` | 属性表重复输入固定地类名称、核查话术 | 基于 Win32 底层拦截小键盘 `1–5`，直接向当前焦点单元格注入预设长文本（可选自动触发 `Enter` 换行），绝不与 QGIS 内置快捷键冲突；配置自动持久化。 |
-| **04** | ✅ **半自动质检 (QA/QC)** | `F4`（可改绑） | 人工翻属性表逐行核查漏检、眼花 | 一键为图层初始化 `QA_Status` 与 `QA_Time` 字段；核查无误按一下 `F4`，自动写入“合格”时间戳，并立即平移缩放到下一个未检要素，顶部进度条实时显示完成率。 |
-| **05** | 📊 **表格转点 & 批量出图** | Dock 面板 | 外业坐标定位、Excel 展点与多要素分幅出图 | 支持十进制度与度分秒（DMS）解析、**经纬度填反智能纠错**、图面取点反查；支持 CSV/XLSX 批量转点图层、导出标准 UTF-8 SHP，以及按打印布局模板批量导出 PNG/JPG/PDF。 |
-| **06** | 📝 **Word 模板报表** | Dock 面板 | 外业调查表、巡检报告重复排版贴图 | 直接读取现有 `.docx` 表格首行表头，可视化配置每一列对应「矢量属性字段」还是「本地照片路径（自动按指定宽高嵌入图片）」，一键生成汇总报告或按要素拆分独立报告。 |
-| **07** | 🖼️ **影像去黑边与匀光** | Dock 面板 | 正射影像黑边/白边遮挡、边缘锯齿 | 支持单图层或全工程批量设 NoData（0 黑边 / 255 白边 / 自定义值）、精确 RGB 像素透明化、新图层导入自动去黑边监听，以及一键开启双线性平滑重采样与对比度拉伸。 |
-| **99** | ✨ **AI 模块创造工坊** | Dock 面板 | 个性化长尾需求没人写、不会配插件环境 | 输入需求一键复制【基座契约提示词】，将 AI 生成的 Python 代码粘回工坊，自动清理 Markdown 标记、执行 AST 语法与 `BaseAddon` 接口预检，一键写入 `addons/` 并热重载生效。 |
-| **核心** | 🔖 **左侧书签 & 模块管理** | 左侧栏 / 顶栏 | 模块过多导致标签栏爆满、按项目切换繁琐 | 支持多子文件夹物理分类（自动映射为左侧水平书签）、`📌 全局常驻` 通用模块置顶、复选框免剪切启停、`⬆️/⬇️` 排序覆盖与多工作区方案秒切。 |
-| **核心** | 🌐 **中英双语实时切换** | 顶栏右上角 | 中英文团队混用、国际化开源协作 | 基于 `tr("中文", "English")` 运行时解析，随时在顶栏切换 `🌐 中文界面 / English`，全部模块与分类书签就地重载并记忆偏好，无需编译 `.qm`。 |
-
----
-
-## 🏗 架构一览
-
-```mermaid
-flowchart LR
-    subgraph QGIS["QGIS 3.16+"]
-        IFACE["iface / mainWindow"]
-    end
-
-    subgraph CORE["热插拔微内核（main.py + base_addon.py）"]
-        PLUGIN["ProToolboxPlugin<br/>双排顶栏 + 左侧书签栏 + QTabWidget"]
-        MANAGER["ModuleManagerDialog<br/>工作区预设 / 📌常驻 / 启停与排序"]
-        LOADER["多目录扫描引擎<br/>addons/*.py + addons/(分类)/*.py"]
-        BASE["BaseAddon 契约<br/>title / order / setup_ui / unload"]
-    end
-
-    subgraph ADDONS["addons/ 生产模块与分类子文件夹"]
-        A1["01 自动存档"]
-        A2["02 图层轮播"]
-        A3["03 小键盘宏"]
-        A4["04 半自动质检"]
-        A5["05 表格转点出图"]
-        A6["06 Word 报表"]
-        A7["07 影像去黑边"]
-        A99["99 AI 模块工坊"]
-    end
-
-    subgraph LIBS["libs/ 离线依赖"]
-        WHL["*.whl (python-docx / lxml)"]
-        EXT["按 Python ABI 自动解压 → sys.path"]
-    end
-
-    IFACE --> PLUGIN
-    PLUGIN --> MANAGER
-    PLUGIN --> LOADER
-    LOADER --> BASE
-    LOADER --> A1 & A2 & A3 & A4 & A5 & A6 & A7 & A99
-    A99 -.->|"AST 预检 + 写入 .py + 触发重扫"| LOADER
-    WHL -.-> EXT
-    EXT -.-> A6
-```
-
-```text
-pro_toolbox/
-├── __init__.py             # QGIS 入口：classFactory()
-├── main.py                 # 微内核：双排顶栏 + 左侧可折叠书签栏 + 模块管理器 + 多目录扫描器
-├── base_addon.py           # 32 行的模块契约
-├── i18n.py                 # 运行时双语翻译器：tr("中文", "English")
-├── metadata.txt            # QGIS 官方插件元数据 (v1.1.0)
-├── LICENSE                 # GPL-3.0 全文（无扩展名，官方要求）
-├── NOTICE                  # 版权声明与第三方依赖许可
-├── icon.png                # 插件图标（metadata 中声明）
-├── icon.svg                # 插件图标的矢量母版
-├── assets/
-│   ├── logo.png            # README 使用的 512 px 品牌图
-│   └── logo.svg            # README 品牌图的矢量母版
-├── build_zip.py            # 一键构建完整版与 light 轻量版发布包
-├── README.md               # 英文文档
-├── README_zh.md            # 本文件（中文详尽文档）
-├── addons/
-│   ├── 01_auto_save.py
-│   ├── 02_layer_switch.py
-│   ├── 03_numpad_macro.py
-│   ├── 04_qaqc.py
-│   ├── 05_excel_map.py
-│   ├── 06_word_report.py
-│   ├── 07_raster_cleaner.py
-│   ├── 99_module_studio.py
-│   ├── _template_addon.py  # 开发者模板：下划线开头不会被加载
-│   ├── 01_通用核心模块/      # 预设分类文件夹（放入其中的 .py 自动归入对应左侧书签）
-│   ├── 02_遥感影像处理/
-│   ├── 03_矢量与拓扑处理/
-│   └── 04_属性与报表工具/
-├── libs/                   # 离线 wheel（解压产物与本地配置不入库）
-├── tests/
-│   └── test_plugin_smoke.py  # 无头 QGIS 冒烟测试
-└── docs/
-    ├── banner.svg
-    └── security-audit.md   # 开源前脱敏审计报告
-```
-
----
-
-## 🧩 3 分钟扩展指南（手写或用 AI 工坊皆可）
-
-除了直接在插件内的 **✨ 99. 模块工坊** 一键生成挂载外，如果你喜欢手写代码，只需在 `addons/`（或任意分类子文件夹）下新建 `08_hello.py`，一共 15 行：
+Pro Toolbox 用**单文件契约**替代整套打包仪式：
 
 ```python
-# addons/08_hello.py   ← 文件名不能以 "_" 开头，否则会被加载器跳过
-from qgis.PyQt.QtWidgets import QVBoxLayout, QLabel
 from base_addon import BaseAddon, tr
+from qgis.PyQt.QtWidgets import QLabel, QVBoxLayout
 
 
 class HelloAddon(BaseAddon):
-    title = tr("👋 你好模块", "👋 Hello addon")  # Tab 标题（中 / 英）
-    order = 8                 # 默认排序权重，越小越靠前（也可在模块管理器中随时上下调整）
+    title = tr("👋 你好", "👋 Hello")
+    order = 8
 
-    def setup_ui(self, parent_widget):
-        layout = QVBoxLayout(parent_widget)
-        layout.addWidget(QLabel(tr("零重启挂载成功 —— 这就是微内核。",
-                                   "Mounted with zero restarts — that is the micro-kernel.")))
+    def setup_ui(self, parent):
+        layout = QVBoxLayout(parent)
+        layout.addWidget(QLabel(tr("你好，QGIS！", "Hello, QGIS!")))
+        layout.addStretch()
 
     def unload(self):
-        pass                  # 在这里停定时器 / 注销快捷键 / 断开信号
+        pass
 ```
 
-保存 → 在 Dock 顶部点 **🔄 重新扫描加载模块** → 新 Tab 立刻出现。没有改过一行框架代码，也没有重启 QGIS。
+把 `08_hello.py` 放进 `addons/`，点一下 **重新扫描并加载**，工具就以 Tab 的形式出现了——没有 metadata、没有图标注册、没有重启。加载器会自动注入 `tr` / `BaseAddon`，把每个继承契约的类按 `order` 挂载；放进分类子文件夹，它就会出现在对应分类下。
 
-### 模块契约与三条铁律
+### 2. 突破 Processing —— 常驻交互式 Dock
 
-| 成员 | 必需 | 作用 |
-|---|---|---|
-| `title` | 否 | Tab 名称，建议使用 `tr("中文", "English")` 双语声明 |
-| `order` | 否 | 默认排序权重（数字越小越靠前；用户在 ⚙️ 模块管理中调整的顺序优先于此默认值） |
-| `setup_ui(parent_widget)` | **是** | 构建 UI；`parent_widget` 是一个空的 `QWidget`，直接在上面挂载 `QVBoxLayout(parent_widget)` 即可 |
-| `unload()` | 否 | 卸载 / 重扫时清理资源（停止定时器、断开 QGIS 信号或注销快捷键） |
-| `_is_pro_addon` | — | 框架识别标记；子类置 `False` 可让模块在特定平台自动隐藏 |
+Processing 擅长**批处理、跑完即走**。它在结构上无法成为高频审查控制台：算法对话框不能常驻屏幕，不能在你平移画布时监听 `F4`，不能让当前图斑保持亮黄高亮，更不能实时更新“已通过 / 存疑 / 剩余”的进度仪表盘。
+
+Pro Toolbox 面向的是相反的工作负载：**人在回路、键盘优先、与画布高频联动**。内置的质检微应用就是证明：一只手按 `F4` / `F5`，下一个未审要素自动选中并缩放，红/绿/紫状态在要素下方实时渲染，进度条随着工作前进。
+
+### 3. 突破用户配置 —— 按项目秒级热插拔
+
+当团队积累到几十个模块时，全部加载并不是选项：Dock 会拥挤到不可读，内存也会上涨。QGIS 的**用户配置**解决的是另一个问题——它切换整套环境，必须启动新进程，公共配置与当前工程上下文都会丢失。
+
+Pro Toolbox 引入的是**项目级工作区**：
+
+- ⚙️ **模块管理器**列出所有已发现的模块，支持置顶、启用/停用、排序、移动到分类。
+- **工作区预设**（例如“河道测绘流”“遥感质检流”）记住到底挂载哪些模块。
+- 不在当前工作区里的模块处于**未挂载**状态：没有 Tab、没有控件、没有定时器、没有快捷键、没有画布钩子。
+- 切换工作区或界面语言会执行**原地热重载**——模块先卸载再重新实例化，通常远低于 1 秒，不需要重启 QGIS。
+- 选择持久化在 `addons/workspace_config.json`，跟着项目走。
+
+### 4. AI 原生的共创闭环
+
+`99` **AI 模块工坊**把“我希望 QGIS 能做 X”变成一个新 Tab：
+
+1. 生成一份 **32 行契约提示词**（契约、双语、生命周期、样式规范）。
+2. 你把它粘给 DeepSeek / ChatGPT / 任意模型——**QGIS 不发请求、不需要 API Key**。
+3. 把返回的单文件代码粘回来；工坊执行 **AST 预检**（语法、契约形状、危险写法）。
+4. 一键写入 `addons/` 并热挂载，无需重启。
+
+分发同样扁平：一个微应用就是**一个 `.py` 文件**。发到聊天里、提交进仓库、丢进共享目录，就是全部“发版流程”。
+
+> **它不是什么：** 它不替代插件管理器（不安装 QGIS 插件），不替代 Processing（面向交互式工作），也不是配置切换器（它组合模块，不切换环境）。它是夹在这三者之间、此前缺失的那一层。
 
 ---
 
-## 📥 安装
+## 🧩 内置微应用（v1.1.1）
 
-### 方式 A：ZIP 离线安装（最推荐，开箱即用）
+| # | 模块 | 做什么 | 差异点 |
+|---|---|---|---|
+| 01 | 💾 **自动存档** | 按定时器为正在编辑的每个图层保存 GPKG 快照；轮转保留最近 *N* 份；一键回溯；批量导出 Shapefile | 面向崩溃设计；快照是任何软件都能直接打开的 GPKG |
+| 02 | 🗂️ **图层切换** | `←` / `→` 在命名图层组内轮播可见性，并给出屏幕提示 | 纯键盘的对比工作流，手不用离开画布 |
+| 03 | ⚡ **快速录入** | 小键盘热键通过 Win32 热键 API（`SendInput`，Unicode）注入配置文本 | 画布有焦点时也生效，不与 QGIS 快捷键打架；仅 Windows |
+| 04 | ✅ **属性质检** | 创建 `QA_Status`；用**规则渲染**给图层上色——**红色 = 未审、绿色 = 已通过、紫色 = 存疑**；`F4` 通过 / `F5` 存疑；自动选中、缩放（留 20% 缓冲）并保持 QGIS 原生**亮黄色高亮**；实时进度盘；上一 / 下一 / 重置；颜色可改 | 单手审查控制台：标记、跳转、看进度——没有对话框，没有图层重载 |
+| 05 | 📊 **表格转点** | 坐标跳转（十进制与度分秒、经纬填反纠正、EPSG 预设）、图面拾取取点，再把 Excel/CSV 行映射为点；可导出 Shapefile；按 96/150/300 DPI 批量出图 | 坐标工具与批量制图合一 |
+| 06 | 📝 **Word 报表** | 从既有 `.docx` 表格读取表头，让每列映射到字段或图片，再逐要素填一行 | 模板驱动，不是固定报表；python-docx 与 lxml 以离线 wheel 随包 |
+| 07 | 🖼️ **影像去黑边** | 清除黑边 / NoData、精确 RGB 透明、自动监听新加入的栅格、重采样、对比度拉伸、透明度 | 面向扫描影像与分幅导出，不只处理单文件 |
+| 99 | ✨ **AI 模块工坊** | 契约提示词 → 外部大模型 → AST 预检 → 写入 `addons/` → 热挂载 | 唯一一个产出**持久 QGIS Tab**（而不是聊天窗口）的“AI 功能” |
+| — | 🧩 **模板** | `addons/_template_addon.py`，加载器会跳过 | 复制它，15 行开始写新微应用 |
 
-在 [Releases](https://github.com/KGSINYA/qgis-pro-toolbox/releases) 页面提供两个版本的安装包：
-
-- **`pro_toolbox-1.1.0.zip`（完整离线版，推荐）**：内置 `libs/` 离线依赖包，在无外网的内网电脑上也能直接使用 **06 Word 报表** 全部功能。
-- **`pro_toolbox-1.1.0-light.zip`（轻量版）**：不含离线 `.whl`，体积更小，适合已配置好 Python 环境或不需要 Word 报表模块的用户。
-
-安装步骤：
-
-1. 下载上述任意一个 `.zip` 文件（无需手动解压）；
-2. 打开 QGIS → 顶部菜单 **插件 (Plugins) → 管理并安装插件 (Manage and Install Plugins) → 从 ZIP 安装 (Install from ZIP)**；
-3. 选择下载的 ZIP 包，点击 **安装插件**；
-4. 安装完成后，在「已安装」列表中确认勾选 **Pro Toolbox**，工具栏出现 🛠️ 图标，点击即可打开工具箱！
-
-### 方式 B：源码克隆（开发者推荐）
-
-```bash
-# Windows
-cd "%APPDATA%\QGIS\QGIS3\profiles\default\python\plugins"
-git clone https://github.com/KGSINYA/qgis-pro-toolbox.git pro_toolbox
-```
-
-```bash
-# macOS
-cd ~/Library/Application\ Support/QGIS/QGIS3/profiles/default/python/plugins
-git clone https://github.com/KGSINYA/qgis-pro-toolbox.git pro_toolbox
-```
-
-```bash
-# Linux
-cd ~/.local/share/QGIS/QGIS3/profiles/default/python/plugins
-git clone https://github.com/KGSINYA/qgis-pro-toolbox.git pro_toolbox
-```
-
-### 验证安装
-
-- 打开工具箱 → 顶栏状态应显示 **`当前显示: 8 个模块`**（在 `🌟 全部模块` 视图下）。
-- 界面语言首次启动自动跟随 QGIS 语言，随时可点击顶栏右上角 **`🌐 中文界面 / English`** 无缝切换。
+外加内核 UI：**模块管理器**（置顶 / 启停 / 排序 / 分类文件夹 / 工作区预设）、运行时**中文 / English** 切换、重新扫描按钮。
 
 ---
 
-## 🔌 内网离线依赖（Zero-Config）
+## 🏗 架构
 
-完整版 `libs/` 中内置了四个 wheel，专为无网内网环境打造：
+```mermaid
+flowchart LR
+    subgraph Kernel["main.py — 微内核"]
+        D[Dock + Tab 宿主]
+        L[模块加载器<br/>根目录 + 一层子文件夹]
+        I[i18n 运行时<br/>tr zh/en + QSettings]
+        W[工作区管理器<br/>workspace_config.json]
+        M[模块管理器<br/>置顶 / 启停 / 排序]
+    end
 
-| Wheel | 用途 |
+    subgraph Modules["addons/ — 微应用"]
+        A1[01 自动存档]
+        A2[02 图层切换]
+        A3[03 快速录入]
+        A4[04 属性质检]
+        A5[05 表格转点]
+        A6[06 Word 报表]
+        A7[07 影像去黑边]
+        A9[99 AI 模块工坊]
+        T[_template_addon.py]
+    end
+
+    subgraph Runtime["运行时辅助"]
+        B[BaseAddon 契约]
+        R[离线 wheel 加载器<br/>libs/ + libs/_extracted]
+        S[workspace_config.json]
+    end
+
+    D --> L
+    L -->|发现 + 执行| Modules
+    L --> B
+    Modules -->|title / order / setup_ui / unload| D
+    M --> S
+    W --> S
+    L --> I
+    A6 --> R
+    A9 -->|写入新 .py| Modules
+```
+
+**模块生命周期**
+
+1. `main.py` 扫描 `addons/`（根目录 + 一层子文件夹），跳过 `_` 或 `.` 开头的文件。
+2. 每个文件执行前预注入 `tr`、`BaseAddon`、`current_language`、`language_label`、`set_language`。
+3. 继承 `BaseAddon` 的类按 `order` 排序（置顶优先、`99` 永远最后），挂载为当前工作区的 Tab。
+4. 切换语言或工作区时调用 `unload_all_addons()`（逐个执行模块的 `unload()`）并重新实例化启用的文件——即热重载。
+5. 某个模块导入失败不会拖垮整体：其余模块继续加载。
+
+---
+
+## ⚡ 3 分钟写出第一个微应用
+
+```python
+# addons/08_hello.py
+from base_addon import BaseAddon, tr
+from qgis.PyQt.QtWidgets import QLabel, QVBoxLayout
+
+
+class HelloAddon(BaseAddon):
+    title = tr("👋 你好模块", "👋 Hello addon")
+    order = 8
+
+    def setup_ui(self, parent):
+        layout = QVBoxLayout(parent)
+        layout.addWidget(QLabel(tr("你好，QGIS！", "Hello, QGIS!")))
+        layout.addStretch()
+
+    def unload(self):
+        pass
+```
+
+1. 把文件保存进 `addons/`（也可以放进分类子文件夹）。
+2. 点 **🔄 重新扫描并加载**。
+3. Tab 出现了——没有重启、没有 metadata、没有打包。
+
+契约要点：保留 `title`、`order`、`setup_ui(parent_widget)`、`unload()`；在 `unload()` 里释放你创建的每个 QObject/快捷键；界面字符串写成 `tr("中文", "English")`；不要硬编码绝对路径。
+
+---
+
+## 📦 安装
+
+### 方式 A —— ZIP 安装（推荐）
+
+1. 从 [Releases](https://github.com/KGSINYA/qgis-pro-toolbox/releases) 下载 `pro_toolbox-1.1.1.zip`。
+2. QGIS → **插件 → 管理并安装插件… → 从 ZIP 安装**。
+3. 选择 ZIP、安装、启用 **Pro Toolbox**。
+4. 从 **插件 → Pro Toolbox**（或工具栏按钮）打开。
+
+ZIP 内层已经是 `pro_toolbox/`，不要再手动套一层文件夹。
+
+### 方式 B —— 克隆到配置目录
+
+```bash
+git clone https://github.com/KGSINYA/qgis-pro-toolbox.git pro_toolbox
+```
+
+把 `pro_toolbox` 文件夹放进 QGIS 插件目录：
+
+| 系统 | 路径 |
 |---|---|
-| `python_docx-1.2.0-py3-none-any.whl` | Word 模板报表生成 |
-| `typing_extensions-4.16.0-py3-none-any.whl` | 类型标注兼容层 |
-| `lxml-6.1.3-cp39-cp39-win_amd64.whl` | 适配 QGIS ≤ 3.39（Python 3.9 / Windows x64） |
-| `lxml-6.1.3-cp312-cp312-win_amd64.whl` | 适配 QGIS ≥ 3.40（Python 3.12 / Windows x64） |
+| Windows | `%APPDATA%\QGIS\QGIS3\profiles\default\python\plugins\` |
+| macOS | `~/Library/Application Support/QGIS/QGIS3/profiles/default/python/plugins/` |
+| Linux | `~/.local/share/QGIS/QGIS3/profiles/default/python/plugins/` |
 
-首次使用 Word 报表时，`06_word_report.py` 会按当前 QGIS 的 Python 解释器版本自动挑选匹配的 lxml wheel，解压到 `libs/_extracted/<ABI 标签>` 并挂载到 `sys.path`。其余 7 个模块完全不依赖 `libs/`，在任何 QGIS 3.16+ 环境下均可直接运行。
+然后在插件管理器里启用，点 **重新扫描并加载**。
 
----
+### light 包与完整包
 
-## ⌨️ 快捷键速查
-
-| 快捷键 | 所属模块 | 触发动作 |
+| 包 | 体积 | 内容 |
 |---|---|---|
-| `←` / `→` | 02 图层轮播 | 在锁定的图层组内切换上一个 / 下一个图层可见性 |
-| `Numpad 1 – Numpad 5` | 03 小键盘宏 | 向当前属性表焦点框注入预设长文本（可设自动回车），仅 Windows |
-| `F4`（可改绑 F5/Space/F8） | 04 半自动质检 | 标记当前要素 `QA_Status` 为合格，并自动缩放跳转到下一个未检要素 |
-
-> 注：02、03、04 的快捷键监听均可在各自面板中随时开启或关闭，关闭后完全释放按键，绝不干扰日常打字或画图快捷键。
+| `pro_toolbox-1.1.1.zip` | ≈ 8.4 MB | 插件代码 + 4 个离线 wheel（完整体验） |
+| `pro_toolbox-1.1.1-light.zip` | ≈ 106 KB | 仅插件代码；除 Word 报表外全部立即可用 |
 
 ---
 
-## 🛡 隐私与安全
+## 🧠 离线 wheel 与运行时矩阵
 
-- **零联网**：代码中不存在任何 `urllib` / `requests` / `QNetwork` / `socket` / `subprocess` 调用，插件不会向外发送任何数据（99 模块工坊采用剪贴板复制提示词与粘贴代码设计，无需配置 API Key 也不发起网络请求，内网物理隔离环境同样可用）。
-- **零遥测**：不收集使用统计、不写注册表、不上传工程信息。
-- **配置仅留本机**：工作区预设与模块排序保存在本地 `addons/workspace_config.json`，已列入 `.gitignore` 与打包排除列表，绝不污染代码仓库。
+Python 依赖以 wheel 形式随包，**首次使用时**解压到 `libs/_extracted/cp<主><次>/` 并前插到 `sys.path`。不需要 `pip`、不需要网络、不需要环境变量。
 
----
+| Wheel | 标签 | 使用者 |
+|---|---|---|
+| `python_docx-1.2.0-py3-none-any.whl` | 纯 Python | Word 报表 |
+| `typing_extensions-4.16.0-py3-none-any.whl` | 纯 Python | python-docx |
+| `lxml-6.1.3-cp39-cp39-win_amd64.whl` | CPython 3.9 / Windows x64 | QGIS ≤ 3.39 的 Word 报表 |
+| `lxml-6.1.3-cp312-cp312-win_amd64.whl` | CPython 3.12 / Windows x64 | QGIS ≥ 3.40 的 Word 报表 |
 
-## ❓ FAQ 常见问题解答
+| QGIS / Python | Word 报表 |
+|---|---|
+| QGIS 3.16–3.39（Python 3.9） | ✅ 已内置 cp39 wheel |
+| QGIS 3.40+（Python 3.12） | ✅ 已内置 cp312 wheel |
+| macOS / Linux | ⚠️ 需替换为对应平台的 `lxml` wheel（`pip download lxml --only-binary=:all: --platform <平台> --python-version <版本> -d libs`） |
 
-**Q1：我在模块管理器里把模块移进了分类文件夹，怎么快速切过去看？**
-
-A：直接点击主界面左侧【🔖 功能区与分类书签】里的对应文件夹（如 `📂 02_遥感影像处理`），或者在顶栏第二排的【🗂️ 当前功能区】下拉框里选择该文件夹，右侧就会只显示该文件夹下的模块 + 你设为 `📌 全局常驻` 的模块！
-
-**Q2：我觉得左侧书签栏平时占宽度，能关掉吗？**
-
-A：可以！直接点击顶栏第二排绿色的 **`◀ 收起左侧书签`** 按钮，左侧栏就会 100% 彻底折叠隐藏，你依然可以用旁边的下拉框秒切所有工作区和分类文件夹。
-
-**Q3：用 AI 生成代码粘进 99 模块工坊时提示「未检测到 setup_ui 方法」？**
-
-A：说明你没有使用工坊第一步生成的提示词，AI 自己瞎猜了别的接口名（比如写成了 `initGui` 或 `get_widget`）。只需在工坊第一步点蓝色按钮复制【防报错基座匹配提示词】重新发给 AI，生成的代码就 100% 能通过预检！
-
-**Q4：修改了 main.py 主框架代码后，点「重新扫描加载模块」为什么主界面布局没变？**
-
-A：「重新扫描加载模块」是用来热重载 `addons/` 下的所有子模块的；如果你修改了微内核底座 `main.py` 本身，只需在 QGIS 菜单 **插件 → 管理并安装插件 → 已安装** 中把 Pro Toolbox 取消勾选再重新勾选一次（耗时 1 秒，同样无需重启 QGIS），主框架就会立即换上新界面！
-
-**Q5：杀毒软件对 03 小键盘宏录入报警？**
-
-A：03 模块使用 Windows 原生 `RegisterHotKey` + `SendInput` API 实现全局热键与文本注入，这是输入法、按键精灵等工具的标准做法，不涉及任何恶意行为。如不需要可在模块管理器中取消勾选隐藏该模块。
+其余 7 个微应用完全不依赖 `libs/`。
 
 ---
 
-## 🗺 Roadmap
+## ⌨️ 快捷键
 
-- [x] **1.0.0** 首个公开版本：6 个生产模块 + 热插拔加载器
-- [x] 中英文界面运行时双语一键切换（`i18n.py`）
-- [x] 模块启用 / 禁用开关与配置持久化（`workspace_config.json`）
-- [x] **1.1.0** 按文件夹分类的模块库与可折叠水平书签栏、工作区预设与模块管理器、07 影像去黑边、99 AI 模块创造工坊、无头冒烟测试
-- [ ] **1.2.0** 模块配置导入/导出分享包（一键导出团队标准工作区 + 专属模块合集）
-- [ ] QGIS 4 / PyQt6 兼容适配
-- [ ] 自动存档的增量差异备份（仅存变更要素）
+| 按键 | 模块 | 动作 |
+|---|---|---|
+| `←` / `→` | 02 图层切换 | 在当前图层组内轮播可见性 |
+| `F4` | 04 属性质检 | 标记当前要素**通过（绿色）**，并巡航到下一个未审要素 |
+| `F5` | 04 属性质检 | 标记当前要素**存疑（紫色）**，并继续巡航 |
+| 小键盘 | 03 快速录入 | 注入配置好的宏文本（仅 Windows） |
+
+质检导航还有 **⬅️ 上一个**、**⏭️ 下一个未审**、**🔄 重置 (0)** 三个按钮，以及“缩放至要素 / 平移居中”模式切换。
+
+---
+
+## 🗂 工作区 —— 一个项目一个面板
+
+1. 把模块放进分类文件夹（如 `addons/02_遥感影像处理/`）。
+2. 打开 **⚙️ 模块管理器**，新建工作区预设（如“河道测绘流”）。
+3. 只勾选本项目需要的模块，把必须常驻的置顶，其余排序。
+4. **保存并重载界面**——只有启用的模块被挂载，其余不占 UI、定时器或快捷键。
+5. 预设与当前视图持久化在 `addons/workspace_config.json`。
+
+典型预设：
+
+- **河道测绘流**：自动存档、快速录入、表格转点、Word 报表。
+- **遥感质检流**：属性质检、影像去黑边。
+- **全部模块**：培训与演示时使用。
+
+---
+
+## 📖 保姆级实操教程
+
+### 教程一：把二十个脚本收进一个面板（5 步）
+
+1. 把脚本按分类放进子文件夹：`addons/01_通用核心模块/`、`addons/02_遥感影像处理/`……（文件名不要以 `_` 开头）。
+2. 每个脚本顶部写 `from base_addon import BaseAddon, tr`，类继承 `BaseAddon`，定义 `title`、`order`、`setup_ui()`、`unload()`。
+3. 点 Dock 顶部的 **🔄 重新扫描并加载**。
+4. 打开 **⚙️ 模块管理器**：勾选本项目需要的模块，把常驻模块置顶，其余排序。
+5. 把这次选择保存成工作区预设（如“河道测绘流”），以后一键切换。
+
+### 教程二：30 秒造一个新工具（AI 工坊）
+
+1. 打开 **99 · AI 模块工坊**，用大白话描述需求（如“按编码字段批量重命名图层”），点 **生成提示词**。
+2. 复制提示词 → 粘贴给 DeepSeek / ChatGPT → 把返回的单文件代码贴回工坊。
+3. 点 **预检并安装**：AST 预检通过后自动写入 `addons/` 并热挂载，无需重启。
+
+### 教程三：影像去黑边（07）
+
+1. 打开 **07 · 影像去黑边**，选择目标栅格（或勾选 **自动监听新导入影像**）。
+2. 选择“把 0/255 写入 NoData”或“精确 RGB 透明”；按需开启平滑重采样与对比度拉伸。
+3. 点 **应用**。建议先在副本上试一次，并把输出与原图对照检查。
+
+---
+
+## 🔒 隐私与无网络
+
+- 无 HTTP 请求、无遥测、无崩溃上报、无 API Key。
+- 工程数据与生成文件永不离开本机。
+- AI 工坊只**生成提示词**，由你自行粘贴给模型；QGIS 本身不发送任何内容。
+- 生成的模块先写入本地、经 `ast` 预检再挂载；启用前请像审查任何脚本一样审查代码。
+- `workspace_config.json`、`numpad_macro_config.json`、`libs/_extracted/` 都是本地运行时文件，已被 git 忽略。
+
+---
+
+## ❓ 常见问题
+
+**这是插件管理器吗？**
+不是。它不安装 QGIS 插件。它组合的是**一个插件内部的模块**——不同的组合单元，不同的生命周期（热挂载、按项目启停、免重启卸载）。
+
+**为什么不直接用 Processing？**
+Processing 是跑完即走的批处理。这里是常驻、键盘优先、能响应实时画布并在操作之间保持状态的控制台。
+
+**为什么不直接用用户配置（Profiles）？**
+配置切换整套环境并要求新开进程；工作区只切换模块集合，原地生效，不关闭工程。
+
+**能离线 / 内网使用吗？**
+能，这正是设计目标。wheel 随包，无需 pip、无需网络。
+
+**支持哪些 QGIS 版本？**
+3.16 到 3.99。内置的 4 个 wheel 覆盖 Windows x64 上的 Python 3.9（QGIS ≤ 3.39）与 Python 3.12（QGIS ≥ 3.40）；其他平台需要为 Word 报表替换匹配的 `lxml` wheel。
+
+**能写自己的模块吗？**
+能。复制 `addons/_template_addon.py`，实现 `setup_ui()`，重新扫描即可。一个文件就是一个完整的分发单元。
+
+**切换语言会丢模块状态吗？**
+会——切换时模块会重新实例化。这是有意为之：让加载器保持简单、稳健。请先完成手头对话框再切换。
+
+**有哪些 Windows 专属功能？**
+快速录入（小键盘宏）使用 Win32 热键 API，在其他平台自动隐藏。其余功能跨平台。
+
+---
+
+## 🗺 路线图
+
+- **1.2** —— 把**已安装的 QGIS 插件**挂载进工作区分类（只编排、不安装）；模块 API 契约 v1；为批处理型模块提供 Processing Provider 桥。
+- **1.3** —— 任意微应用一键导出为独立 QGIS 插件；可选的策展模块目录 + AST 能力扫描。
+- **2.0** —— 签名模块清单、团队一键分发、跨平台离线 wheel 包。
 
 ---
 
 ## 🤝 参与贡献
 
-PR 与 Issue 都非常欢迎，尤其是：
-
-- 用 **99 AI 模块工坊** 创造出的好用 `addons/` 新模块（欢迎提交 PR 分享给社区，请附带一段简短说明或截图）；
-- 跨平台适配与文档完善。
-
-提交前请确认：`python build_zip.py --dry-run` 能正常列出文件，且没有把本地 `workspace_config.json`、缓存或测试数据带进仓库。
-
----
-
-## 📄 许可证
-
-- 本项目基于 **GNU General Public License v3.0** 发布（`LICENSE` 为 GPL-3.0 全文，版权归属与第三方依赖许可见 `NOTICE`）。
-- QGIS 官方插件仓库要求所有插件使用 GPL v2 或更高版本协议，本项目选择 GPL-3.0。
+- 一个 PR 一个微应用；尽量保持单文件。
+- 遵守契约（`title`、`order`、`setup_ui`、`unload`），释放你创建的每个 QObject。
+- 所有界面字符串必须 `tr("中文", "English")`；注释与 docstring 使用英文。
+- 不引入网络调用、绝对路径、第三方二进制。
+- 对每个 `.py` 运行 `python -m py_compile`；如条件允许，再跑 `tests/test_plugin_smoke.py`。
+- 新增模块的 PR 请附一张截图和一行说明。
 
 ---
+
+## 📄 许可
+
+GPL-3.0-or-later。见 [LICENSE](LICENSE) 与 [NOTICE](NOTICE)（第三方 wheel：python-docx MIT、lxml BSD-3-Clause、typing_extensions PSF-2.0）。
 
 ## 👤 作者
 
-| | |
-|---|---|
-| 作者 | **KGSINYA** |
-| 邮箱 | kgsinya@163.com |
-| GitHub | [@KGSINYA](https://github.com/KGSINYA) |
-| 问题反馈 | [Issues](https://github.com/KGSINYA/qgis-pro-toolbox/issues) |
-
-如果这个项目帮你省下了加班时间，去 GitHub 点一个 ⭐ Star 就是最好的支持！
-
----
+**KGSINYA** — <kgsinya@163.com>
+仓库：<https://github.com/KGSINYA/qgis-pro-toolbox>
 
 ## ⚠️ 免责声明
 
-- 本项目独立开发，与 QGIS.org / OSGeo 无官方隶属关系，QGIS 是 QGIS.org 的注册商标。
-- 插件部分功能会修改当前工程的图层属性或编辑状态，请在重要生产数据上使用前先备份工程（或开启 **01 自动存档** 模块）。作者不对因使用本软件导致的任何数据丢失或生产事故承担连带责任。
+按“原样”提供，不附带任何担保。自动存档快照与生成的报表是便利功能，不是备份策略——请保留你自己的备份。在生产数据上使用新微应用前，请先在工程副本上测试。

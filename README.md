@@ -1,115 +1,133 @@
+# Pro Toolbox
+
 <div align="center">
 
 <img src="assets/logo.png" width="96" alt="Pro Toolbox logo">
 
-<img src="docs/banner.svg" alt="Pro Toolbox — Hot-Swappable QGIS Production Toolbox" width="100%">
+### An AI-Native Micro-App Workspace & Hot-Swappable Container for QGIS
+
+**Stop installing one plugin per tiny job.** Drop a single `.py` file into `addons/`, and it becomes a clean tab inside one shared workbench — no boilerplate, no plugin-manager sprawl, no QGIS restart.
 
 [English](./README.md) | [简体中文](./README_zh.md)
 
-### Hot-swappable · AI self-evolving · Zero-config · Crash-resistant
-
-**Turn QGIS into a production line you can assemble on demand — and extend with AI-created tools — instead of reinstalling software every time you need a new button.**
-
-[![QGIS](https://img.shields.io/badge/QGIS-%E2%89%A53.16-589632?style=flat-square&logo=qgis&logoColor=white)](https://qgis.org)
-[![Version](https://img.shields.io/badge/Release-v1.1.0-blue?style=flat-square)](https://github.com/KGSINYA/qgis-pro-toolbox/releases)
-[![License: GPL v3](https://img.shields.io/badge/License-GPLv3-2f9e8f?style=flat-square)](LICENSE)
-[![Python 3](https://img.shields.io/badge/Python-3.x-3776AB?style=flat-square&logo=python&logoColor=white)](https://www.python.org)
-[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-4b5563?style=flat-square)]()
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square)](https://github.com/KGSINYA/qgis-pro-toolbox/pulls)
-
-[🆕 What's new in v1.1.0](#-whats-new-in-v110) · [📖 Step-by-step guide](#-step-by-step-guide-first-time-users) · [✨ Modules](#-8-built-in-production-modules) · [🏗 Architecture](#-architecture) · [🧩 Extend in 3 minutes](#-3-minute-extension-guide) · [📥 Install](#-installation) · [❓ FAQ](#-faq)
+![QGIS](https://img.shields.io/badge/QGIS-%E2%89%A5%203.16-589632?style=flat-square&logo=qgis&logoColor=white)
+![License](https://img.shields.io/badge/License-GPL--3.0-blue?style=flat-square)
+![Python](https://img.shields.io/badge/Python-3.x-3776AB?style=flat-square&logo=python&logoColor=white)
+![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey?style=flat-square)
+![PRs](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.1.1-orange?style=flat-square)
 
 </div>
 
-> **English** — Pro Toolbox is a hot-swappable addon shell for QGIS: one 32-line `BaseAddon` contract, a multi-folder runtime scanner, an AI Module Studio, and offline wheels. Drop a `.py` file into `addons/`, click **Rescan**, and a new tab appears without restarting QGIS. Eight production modules ship in the box — crash-proof autosave with one-click restore, arrow-key layer cycling, numpad macro input, semi-automatic QA/QC, table-to-point mapping with batch map export, template-driven Word reports, a raster NoData cleaner, and an AI Module Studio — on top of a folder-based module library with collapsible horizontal bookmarks. No network calls, no telemetry.
-
-> **Pro Toolbox** is a plugin base built for hot-swapping and AI self-evolution: a 32-line `BaseAddon` contract, a runtime scanner that understands category sub-folders, and a set of offline wheels. Drop a `.py` into `addons/`, click **🔄 Rescan & Reload**, and the new tab shows up immediately — no QGIS restart. Eight production modules are included: crash-proof autosave with one-click restore, arrow-key layer cycling, numpad macro input, semi-automatic QA/QC, table-to-point mapping with batch map export, template-driven Word reports, a raster NoData/black-border cleaner, and an AI Module Studio — plus a collapsible left bookmark bar and a workspace manager.
-
 ---
 
-## 🆕 What's new in v1.1.0
+## What this is
 
-| Feature | The one-line value |
+Pro Toolbox is a **micro-kernel workspace** for QGIS, not another plugin bundle. The kernel (`main.py`) owns exactly five things: one dock, a tab host, a module loader, a bilingual runtime, and a module/workspace manager. Everything else — auto-save, QA/QC review, table-to-point mapping, Word reports, raster cleaning, even the AI module studio — is a **standalone micro-app** under `addons/`, discovered at runtime.
+
+The result: eight production tools in one dock, grouped by project, hot-swappable without restarting QGIS, and extensible by any GIS practitioner who can paste a prompt into an LLM.
+
+| | |
 |---|---|
-| **✨ 99 · AI Module Studio** | **Turn "I wish I had a tiny tool" into a 30-second job**: describe it in plain language → copy the generated contract-perfect prompt → send it to DeepSeek/ChatGPT/Claude → paste the code back. The studio AST-checks syntax and contract compliance, writes it into `addons/`, and hot-mounts it as a new tab. No QGIS restart, no code editor. |
-| **🔖 Category bookmark sidebar & ⚙️ module manager** | **No more crowded tab rows or manually shuffling `.py` files**: organize modules into sub-folders under `addons/`; the left bookmark bar renders horizontally (never rotated text) and collapses with one click; pin everyday tools as **`📌 Global Pin`**, enable/disable with checkboxes, reorder with `⬆️/⬇️`, and save multiple task workspace presets for one-second switching. |
-| **🖼️ 07 · Raster NoData cleaner** | **For the black/white collars on orthomosaics (DOM) and scanned maps**: set NoData to `0` (black) or `255` (white) in one click, or make any exact RGB value transparent; enable **auto-watch for newly added rasters**, smooth bilinear resampling and contrast stretching. |
-| **🧪 Headless QGIS smoke suite** | New `tests/test_plugin_smoke.py`: boots QGIS offscreen, mounts all 8 modules, validates UI construction, category sub-folder discovery, workspace JSON persistence and live CN/EN switching. |
+| **Kernel** | `main.py` — one dock, one loader, one i18n runtime, one workspace manager |
+| **Micro-app contract** | inherit `BaseAddon`, set `title` / `order`, implement `setup_ui()` and `unload()` |
+| **Discovery** | `addons/*.py` plus one level of sub-folders; names starting with `_` are skipped |
+| **Composition** | workspaces (per project) → categories (per workflow) → pinned modules |
+| **UI** | runtime bilingual (中文 / English), no `.ts` / `.qm` build step |
+| **Network** | none. No telemetry, no cloud calls, no API keys |
+| **License** | GPL-3.0-or-later |
 
 ---
 
-## 📖 Step-by-step guide (first-time users)
+## 💡 Why Pro Toolbox? Architecture & Philosophy
 
-The recent release added a lot of module-management and AI tool-making power. Even with zero programming background, the three tables below get you productive in a minute.
+In the LLM era, **anyone can generate a 50-line PyQGIS tool in minutes**. The hard part is no longer writing the tool — it is *where to put it*: how to make it run, how to keep twenty of them from turning the QGIS toolbar into a junkyard, and how to hand it to a colleague without a packaging ceremony.
 
-### Tutorial 1: Declutter your toolbox with the ⚙️ module & category manager
+That is the problem this project solves. Not "more tools", but **a container for tools**.
 
-When your module count grows (daily core tools plus per-project drone/surveying modules), organize them like this:
+### Four ways to compose work in QGIS
 
-| Step | Where to click | What happens |
-|---|---|---|
-| **Step 1 — open the manager** | Click **`⚙️ Module Manager`** in the first row of the dock header (or **`⚙️ Organize Modules`** at the bottom of the left sidebar) | A visual tree dialog opens, listing the `addons/` root plus the four preset category folders `01_通用核心模块`, `02_遥感影像处理`, … |
-| **Step 2 — file a module into a category** | Select a module (e.g. `07_影像去黑边`) → click **`📁 Move to Category Folder...`** → choose `02_遥感影像处理` (or type a new folder name) | The plugin creates the sub-folder on disk and moves the `.py`; the **left bookmark bar** and the header drop-down immediately show `📂 02_遥感影像处理 (1)`. |
-| **Step 3 — pin your daily drivers** | Select a module you use every day (e.g. `01_自动存档`) → click **`📌 Toggle Global Pin`** | The module is marked **`📌 Global Pin`** and stays visible at the top of *every* category bookmark you switch to. |
-| **Step 4 — hide and reorder without touching files** | • **Hide a module**: uncheck its `⬜` checkbox<br>• **Reorder**: select it and click **`⬆️ Up` / `⬇️ Down`** | No disk surgery, no renaming `01_`, `02_` prefixes. Your order overrides the built-in `order` value. |
-| **Step 5 — save a task workspace** | Click **`➕ New Preset`** (e.g. `🛩️ Aerial mapping mode`), tick the cross-folder module mix for that task, then **`✅ Save & Reload UI`** | Switch the whole panel in 0.1 s from the left bookmarks or the header drop-down. Sidebar in the way? Click **`◀ Collapse sidebar`**. |
+| Dimension | QGIS Plugin Manager | Processing Toolbox | User Profiles | **Pro Toolbox** |
+|---|---|---|---|---|
+| **Unit of composition** | A whole plugin: folder, `__init__.py`, `metadata.txt`, icon, registration, restart | A Processing algorithm: run-and-forget dialog, no persistent UI | The entire QGIS state: plugins, toolbars, settings, **a new process** | **A single `.py` micro-app**: inherit `BaseAddon`, drop it in, rescan |
+| **Cost to add one 50-line tool** | Scaffolding + metadata + ZIP + restart + re-enable; 20 tools = 20 toolbar entries and a slower startup | Write a script, wrap an algorithm; still no dock, no hotkeys | Not applicable (profiles switch whole environments) | **One file, zero boilerplate, a tab in the shared dock, no restart** |
+| **UI & human-computer interaction** | Each plugin owns its dock/toolbar; duplication everywhere | Modal dialog; cannot stay on screen, listen for global keys, or react to live canvas selection | None (pure environment switch) | **Persistent dock**: global hotkeys (`F4`/`F5`), live canvas selection, progress dashboard, map tools, inline forms |
+| **Per-project composition & hot reload** | Enable/disable whole plugins; effectively a restart | Not applicable | Switching profile restarts QGIS and drops shared context | **Project-scoped workspaces**: enable only the modules this job needs; the rest stay unmounted; hot reload in place, no restart |
+
+### 1. Beyond the Plugin Manager — the Single-File Micro-App Protocol
+
+The official plugin system is designed for **heavyweight, independently versioned software**. A 50-line utility still needs a directory, `__init__.py`, `metadata.txt`, an icon, a toolbar action, and a QGIS restart. Multiply that by a team's twenty small tools and you get toolbar explosion, slower startup, and a graveyard of half-maintained plugins.
+
+Pro Toolbox replaces the packaging ceremony with a **single-file contract**:
+
+```python
+from base_addon import BaseAddon, tr
+from qgis.PyQt.QtWidgets import QLabel, QVBoxLayout
+
+
+class HelloAddon(BaseAddon):
+    title = tr("👋 你好", "👋 Hello")
+    order = 8
+
+    def setup_ui(self, parent):
+        layout = QVBoxLayout(parent)
+        layout.addWidget(QLabel(tr("你好，QGIS！", "Hello, QGIS!")))
+        layout.addStretch()
+
+    def unload(self):
+        pass
+```
+
+Drop `08_hello.py` into `addons/`, click **Rescan & Reload**, and the tool appears as a tab — no metadata, no icon registration, no restart. The loader injects `tr` / `BaseAddon` and mounts every class that inherits the contract, in `order`, under a category folder if you put it in one.
+
+### 2. Beyond Processing — the Interactive Dock Container
+
+Processing is excellent at **batch, run-and-forget** work. It is structurally unable to be a high-frequency review console: an algorithm dialog cannot stay on screen, listen for `F4` while the user pans the canvas, keep a yellow highlight on the current polygon, or update a live "approved / flagged / remaining" dashboard.
+
+Pro Toolbox is built for the opposite workload: **human-in-the-loop, keyboard-first, canvas-coupled**. The bundled QA/QC micro-app is the proof: one hand on `F4` / `F5`, the next unreviewed feature auto-selected and zoomed, red/green/purple status rendering behind it, and a progress bar that moves while you work.
+
+### 3. Beyond User Profiles — Project-Scoped Hot-Swap
+
+When a team accumulates dozens of modules, loading everything is not an option: the dock becomes unreadable and memory grows. QGIS **User Profiles** solve a different problem — they switch the entire environment and require launching a new process; shared configuration and the open project context are lost.
+
+Pro Toolbox introduces **project-scoped workspaces**:
+
+- The ⚙️ **Module Manager** lists every discovered module with pin / enable / reorder / move-to-category actions.
+- A **workspace preset** (e.g. *River Survey*, *Remote-Sensing QA*) stores exactly which modules are mounted.
+- A module outside the active workspace is **unmounted**: no tab, no widgets, no timers, no shortcuts, no canvas hooks.
+- Switching a workspace or the UI language performs an in-place **hot reload** — modules are unloaded and re-instantiated, usually well under a second, without restarting QGIS.
+- The choice persists in `addons/workspace_config.json` and follows the project.
+
+### 4. AI-Native co-creation loop
+
+The `99` **AI Module Studio** turns "I wish QGIS did X" into a mounted tab:
+
+1. It generates a **32-line contract prompt** (contract, i18n, lifecycle, style rules).
+2. You paste it into DeepSeek / ChatGPT / any model — **no API key, no network call from QGIS**.
+3. Paste the returned single file back; the studio runs an **AST pre-check** (syntax, contract shape, forbidden patterns).
+4. One click writes it into `addons/` and hot-mounts it — no restart.
+
+Distribution is equally flat: a micro-app is **one `.py` file**. Send it in a chat, commit it, or drop it into a shared folder. That is the entire "release process".
+
+> **What this is not:** it is not a replacement for the Plugin Manager (it does not install QGIS plugins), not a Processing replacement (it is for interactive work), and not a profile switcher (it composes modules, not environments). It is the missing layer between them.
 
 ---
 
-### Tutorial 2: Let the ✨ 99 · AI Module Studio build a custom tool in 30 seconds
+## 🧩 Built-in micro-apps (v1.1.1)
 
-You do not need to know the PyQGIS API — the studio bakes this plugin's contract (`BaseAddon`, `setup_ui`, `tr()` bilingual wrapping) into the prompt generator:
+| # | Module | What it does | Why it is different |
+|---|---|---|---|
+| 01 | 💾 **Auto-save** | Timed GPKG snapshots of every layer you are editing; rotation keeps the last *N*; one-click restore; batch export to Shapefile | Crash-proof by design; snapshots are plain GPKG you can open anywhere |
+| 02 | 🗂️ **Layer switcher** | `←` / `→` cycles layer visibility inside a named group, with an on-screen hint | Keyboard-only comparison workflow; no mouse trips to the layer tree |
+| 03 | ⚡ **Quick input** | Numpad hotkeys inject configured text via the Win32 hotkey API (`SendInput`, Unicode) | Works while the map canvas has focus; never fights QGIS shortcuts; Windows-only |
+| 04 | ✅ **Attribute review (QA/QC)** | Creates `QA_Status`; paints the layer with a **rule renderer — red = unreviewed, green = approved, purple = flagged**; `F4` approve / `F5` flag; the next unreviewed feature is auto-selected, zoomed (with a 20% buffer) and kept under QGIS' native **bright-yellow highlight**; live progress dashboard; previous / next / reset; colours editable | A one-hand review console: mark, jump, see progress — no dialogs, no layer reload |
+| 05 | 📊 **Table to points** | Coordinate jump (decimal & DMS, swapped lat/lon correction, EPSG presets), pick-on-canvas, then map Excel/CSV rows to points, optional Shapefile export, batch map export at 96/150/300 DPI | Combines coordinate tools and batch cartography in one panel |
+| 06 | 📝 **Word report** | Reads headers from an existing `.docx` table, lets you map each column to a field or an image, then fills one row per feature | Template-driven, not a fixed report; python-docx and lxml ship as offline wheels |
+| 07 | 🖼️ **Raster NoData cleaner** | Removes black borders / NoData, exact RGB transparency, auto-watch newly added rasters, resampling, contrast stretch, opacity | Built for scanned imagery and tiled exports, not only single files |
+| 99 | ✨ **AI Module Studio** | Contract prompt → external LLM → AST pre-check → write to `addons/` → hot mount | The only "AI feature" that produces a **persistent QGIS tab**, not a chat window |
+| — | 🧩 **Template** | `addons/_template_addon.py`, skipped by the loader | Copy it to start a new micro-app in 15 lines |
 
-| Step | What you do | Pitfall to avoid |
-|---|---|---|
-| **Step 1 — describe it, copy the prompt** | Switch to the last tab **`✨ 模块工坊 (AI造工具)`**:<br>1. Fill in the module file name (auto-numbered, e.g. `08_my_custom_tool.py`) and the tab title.<br>2. Describe the need in plain language in the first box (e.g. *"Batch export the selected vector layer split by a field into multiple GeoJSON files, with a progress bar"*).<br>3. Click the blue **`📋 Generate base-compatible prompt and copy to clipboard`** button. | Never just tell an AI "write me a QGIS plugin". Always use the blue button — it copies the `setup_ui(parent_widget)` mounting contract so the generated code fits this toolbox. |
-| **Step 2 — send to any AI, paste the code back** | 1. Open DeepSeek / ChatGPT / Claude / Kimi and paste.<br>2. Copy the Python code back into the second code box (Markdown fences are fine — the studio strips them).<br>3. Click the green **`⚡ Validate, write to addons, hot-reload!`** button. | The studio first runs a Python AST check for syntax errors and for a missing `BaseAddon`/`setup_ui`; once it passes, the file is saved and hot-reloaded — **the new tab appears right away**. |
-
----
-
-### Tutorial 3: Erase black/white collars with 🖼️ 07 · Raster NoData cleaner
-
-Orthomosaics (DOM) and old scanned maps usually arrive with a black (`RGB=0,0,0`) or white (`RGB=255,255,255`) invalid border:
-
-| Scenario | Steps |
-|---|---|
-| **Quick black/white removal** | Open **`🖼️ 07. 影像去黑边`** → choose the scope (`current raster layer` or `all rasters in the project`) → click **`⬛ Remove black collar (NoData = 0)`** or **`⬜ Remove white collar (NoData = 255)`**. Instant transparency. |
-| **Hands-off workflow (recommended)** | Tick **`⚡ Auto-clean newly added rasters (NoData = 0)`**. Every TIF you drag into QGIS is cleaned in the background and the canvas refreshes — no button clicks at all. |
-| **Jagged edges / too dark** | Click **`✨ Enable smooth resampling + min/max contrast stretch`** to switch the layer to bilinear interpolation and dynamic range stretching; click **`🔄 Restore default rendering`** to undo. |
-
----
-
-## 🎯 Why Pro Toolbox?
-
-The real cost of digital production is not "missing features" — it is **repetition × 8 hours a day × every unexpected crash**.
-
-| Real-world pain | Common workaround | What Pro Toolbox does |
-| --- | --- | --- |
-| One QGIS crash after a long afternoon = half a day lost | Save manually, rely on memory | Snapshot the **layer being edited** into a separate GPKG on a timer, rotate by count, restore as a new layer in one click |
-| Comparing imagery/vector versions means clicking the layer tree | Four clicks per switch | `←` / `→` cycle visibility inside the group, with an on-canvas OSD hint so your eyes stay on the map |
-| Pasting the same paragraph into the attribute table all day | IME phrase libraries, copy-paste | Numpad `1–5` injects long text + optional Enter at Win32 level, never stealing QGIS shortcuts |
-| QA by eyeballing pages and ticking paper lists | Manual comparison | `F4` marks pass → auto-zoom and jump to the next unchecked feature |
-| Excel coordinates must become points, then maps in bulk | Three apps + manual work | Table-to-point, SHP export and 96/150/300 DPI batch map export in one flow |
-| Every project needs the same Word report rebuilt | Copy-paste until you cry | Use an existing `.docx` as template, map fields and photos by header, batch generate |
-| A big black collar hides the basemap under your orthomosaic | Right-click properties and type transparency values one by one | Batch NoData / RGB transparency, plus auto-watch for newly dragged-in rasters |
-| A one-off batch tool is missing | Wait for a release, reinstall the plugin | Open the 99 Module Studio; 30 seconds later AI-generated code is hot-mounted |
-
----
-
-## ✨ 8 built-in production modules
-
-| # | Module | Entry point | Pain it removes | What it actually does |
-| --- | --- | --- | --- | --- |
-| **01** | 💾 **Autosave & one-click restore** | Dock panel | Crashes and accidental deletions wiping hours of edits | Scans editable vector layers, snapshots them to `Backup_YYYYmmdd_HHMMSS/<layer>.gpkg` on a timer, rotates old snapshots by a max-count setting, and **mounts any historical snapshot back into the project** for comparison. |
-| **02** | 🗂️ **Layer cycling** | `←` / `→` | Bouncing around the layer tree when comparing imagery/plans | After locking a target layer group, the arrow keys cycle visibility within it; a translucent OSD banner on the canvas shows the active layer name, with optional zoom-to-layer. |
-| **03** | ⌨️ **Numpad macros** | `Numpad 1–5` | Re-typing the same land-use names and QA phrases into attribute tables | Hooks numpad `1–5` through the Win32 API and injects preset long text into the focused cell (optional auto-`Enter`), never fighting built-in QGIS shortcuts; config persists locally. |
-| **04** | ✅ **Semi-automatic QA/QC** | `F4` (rebindable) | Manual row-by-row checks and eye fatigue | Initializes `QA_Status` and `QA_Time` fields; pressing `F4` records the pass timestamp and immediately zooms to the next unchecked feature, with a live progress bar. |
-| **05** | 📊 **Table to points & batch maps** | Dock panel | Field coordinate lookup, Excel plotting and per-feature map output | Decimal and DMS parsing, **swapped lat/lon auto-correction**, map-click picking; CSV/XLSX to a point layer, UTF-8 SHP export, and batch PNG/JPG/PDF export through print layouts. |
-| **06** | 📝 **Word template reports** | Dock panel | Rebuilding survey and inspection reports with photos | Reads the header row of an existing `.docx` table and lets you map each column to a vector field or a local photo path (embedded at a chosen width), then generates one summary report or one report per feature. |
-| **07** | 🖼️ **Raster NoData cleaner** | Dock panel | Black/white collars and jagged edges on orthomosaics | Set NoData per layer or project-wide (0 black / 255 white / custom), make exact RGB pixels transparent, auto-clean newly added rasters, and enable bilinear resampling with contrast stretching. |
-| **99** | ✨ **AI Module Studio** | Dock panel | Long-tail tool requests nobody will build | Enter a need, copy the contract prompt, paste the AI-generated Python back; the studio strips Markdown, runs AST and `BaseAddon` checks, writes the file into `addons/` and hot-reloads it. |
-| **core** | 🔖 **Bookmark sidebar & module manager** | Left sidebar / header | Crowded tab rows and per-project reshuffling | Physical sub-folder categories (mirrored as horizontal bookmarks), `📌` global pins, checkbox enable/disable without moving files, `⬆️/⬇️` ordering overrides and multi-workspace presets. |
-| **core** | 🌐 **Live CN/EN switching** | Header, top right | Mixed-language teams and open-source collaboration | Every string is declared once as `tr("中文", "English")` and resolved at runtime; switch with `🌐 中文界面 / English` and all modules and bookmarks reload in place, remembering your choice — no `.qm` build. |
+Plus the kernel UI: **Module Manager** (pin / enable / reorder / category folders / workspace presets), runtime **中文 / English** switch, and the rescan button.
 
 ---
 
@@ -117,267 +135,258 @@ The real cost of digital production is not "missing features" — it is **repeti
 
 ```mermaid
 flowchart LR
-    subgraph QGIS["QGIS 3.16+"]
-        IFACE["iface / mainWindow"]
+    subgraph Kernel["main.py — micro-kernel"]
+        D[Dock + tab host]
+        L[Module loader<br/>root + one sub-folder level]
+        I[i18n runtime<br/>tr zh/en + QSettings]
+        W[Workspace manager<br/>workspace_config.json]
+        M[Module Manager<br/>pin / enable / reorder]
     end
 
-    subgraph CORE["Hot-swappable micro-kernel (main.py + base_addon.py)"]
-        PLUGIN["ProToolboxPlugin<br/>two-row header + bookmark sidebar + QTabWidget"]
-        MANAGER["ModuleManagerDialog<br/>workspace presets / pins / enable & order"]
-        LOADER["Multi-folder scanner<br/>addons/*.py + addons/(category)/*.py"]
-        BASE["BaseAddon contract<br/>title / order / setup_ui / unload"]
+    subgraph Modules["addons/ — micro-apps"]
+        A1[01 auto-save]
+        A2[02 layer switcher]
+        A3[03 quick input]
+        A4[04 QA/QC review]
+        A5[05 table to points]
+        A6[06 Word report]
+        A7[07 raster cleaner]
+        A9[99 AI module studio]
+        T[_template_addon.py]
     end
 
-    subgraph ADDONS["addons/ modules and category sub-folders"]
-        A1["01 Autosave"]
-        A2["02 Layer cycling"]
-        A3["03 Numpad macros"]
-        A4["04 QA/QC"]
-        A5["05 Table to points"]
-        A6["06 Word reports"]
-        A7["07 Raster NoData"]
-        A99["99 AI Module Studio"]
+    subgraph Runtime["runtime helpers"]
+        B[BaseAddon contract]
+        R[Offline wheel loader<br/>libs/ + libs/_extracted]
+        S[workspace_config.json]
     end
 
-    subgraph LIBS["libs/ offline dependencies"]
-        WHL["*.whl (python-docx / lxml)"]
-        EXT["ABI-matched extract → sys.path"]
-    end
-
-    IFACE --> PLUGIN
-    PLUGIN --> MANAGER
-    PLUGIN --> LOADER
-    LOADER --> BASE
-    LOADER --> A1 & A2 & A3 & A4 & A5 & A6 & A7 & A99
-    A99 -.->|"AST pre-check + write .py + rescan"| LOADER
-    WHL -.-> EXT
-    EXT -.-> A6
+    D --> L
+    L -->|discover + exec| Modules
+    L --> B
+    Modules -->|title / order / setup_ui / unload| D
+    M --> S
+    W --> S
+    L --> I
+    A6 --> R
+    A9 -->|writes new .py| Modules
 ```
 
-```text
-pro_toolbox/
-├── __init__.py             # QGIS entry: classFactory()
-├── main.py                 # Micro-kernel: two-row header + collapsible sidebar + manager + multi-folder scanner
-├── base_addon.py           # The 32-line module contract
-├── i18n.py                 # Runtime translator: tr("中文", "English")
-├── metadata.txt            # QGIS plugin metadata (v1.1.0)
-├── LICENSE                 # Full GPL-3.0 text (no extension, required by QGIS)
-├── NOTICE                  # Copyright and third-party licenses
-├── icon.png                # Plugin icon (declared in metadata)
-├── icon.svg                # Vector master of the plugin icon
-├── assets/
-│   ├── logo.png            # 512 px brand image used by the READMEs
-│   └── logo.svg            # Vector master of the brand image
-├── build_zip.py            # Builds the full and light release packages
-├── README.md               # English documentation
-├── README_zh.md            # Chinese documentation
-├── addons/
-│   ├── 01_auto_save.py
-│   ├── 02_layer_switch.py
-│   ├── 03_numpad_macro.py
-│   ├── 04_qaqc.py
-│   ├── 05_excel_map.py
-│   ├── 06_word_report.py
-│   ├── 07_raster_cleaner.py
-│   ├── 99_module_studio.py
-│   ├── _template_addon.py  # Developer template: leading underscore = never loaded
-│   ├── 01_通用核心模块/      # Preset category folders (modules inside map to that bookmark)
-│   ├── 02_遥感影像处理/
-│   ├── 03_矢量与拓扑处理/
-│   └── 04_属性与报表工具/
-├── libs/                   # Offline wheels (extracted output and local config are ignored)
-├── tests/
-│   └── test_plugin_smoke.py  # Headless QGIS smoke suite
-└── docs/
-    ├── banner.svg
-    └── security-audit.md   # Pre-open-source sanitization audit
-```
+**Module lifecycle**
+
+1. `main.py` scans `addons/` (root + one level of sub-folders), skipping names starting with `_` or `.`.
+2. Each file is executed with `tr`, `BaseAddon`, `current_language`, `language_label` and `set_language` pre-injected.
+3. Classes that inherit `BaseAddon` are sorted by `order` (pinned first, `99` always last) and mounted as tabs in the active workspace.
+4. Switching language or workspace calls `unload_all_addons()` (each module's `unload()` runs) and re-instantiates the enabled files — a hot reload.
+5. A module that raises during import is isolated: the rest of the workbench still loads.
 
 ---
 
-## 🧩 3-minute extension guide
-
-Besides the **✨ 99 Module Studio** inside the plugin, you can hand-write a module. Create `08_hello.py` under `addons/` (or any category sub-folder) — 15 lines in total:
+## ⚡ Write your first micro-app in 3 minutes
 
 ```python
-# addons/08_hello.py   <- file names starting with "_" are skipped by the loader
-from qgis.PyQt.QtWidgets import QVBoxLayout, QLabel
+# addons/08_hello.py
 from base_addon import BaseAddon, tr
+from qgis.PyQt.QtWidgets import QLabel, QVBoxLayout
 
 
 class HelloAddon(BaseAddon):
-    title = tr("👋 你好模块", "👋 Hello addon")  # tab title (CN / EN)
-    order = 8                 # default weight, lower first (overridable in the module manager)
+    title = tr("👋 你好模块", "👋 Hello addon")
+    order = 8
 
-    def setup_ui(self, parent_widget):
-        layout = QVBoxLayout(parent_widget)
-        layout.addWidget(QLabel(tr("零重启挂载成功 —— 这就是微内核。",
-                                   "Mounted with zero restarts — that is the micro-kernel.")))
+    def setup_ui(self, parent):
+        layout = QVBoxLayout(parent)
+        layout.addWidget(QLabel(tr("你好，QGIS！", "Hello, QGIS!")))
+        layout.addStretch()
 
     def unload(self):
-        pass                  # stop timers / unregister shortcuts / disconnect signals here
+        pass
 ```
 
-Save → click **🔄 Rescan & Reload** in the dock header → the new tab appears. No framework code touched, no QGIS restart.
+1. Save the file into `addons/` (optionally a category sub-folder).
+2. Click **🔄 Rescan & Reload**.
+3. The tab appears — no restart, no metadata, no packaging.
 
-### Contract and three rules
-
-| Member | Required | Purpose |
-|---|---|---|
-| `title` | no | Tab label; prefer a `tr("English", "中文")`-style bilingual declaration |
-| `order` | no | Default sort weight (lower first; the order set in ⚙️ Module Manager overrides it) |
-| `setup_ui(parent_widget)` | **yes** | Build the UI; `parent_widget` is an empty `QWidget` — mount `QVBoxLayout(parent_widget)` on it |
-| `unload()` | no | Clean up on unload/rescan (stop timers, disconnect QGIS signals, unregister shortcuts) |
-| `_is_pro_addon` | — | Framework marker; set it to `False` in a subclass to hide the module on certain platforms |
+Rules of the contract: keep `title`, `order`, `setup_ui(parent_widget)`, `unload()`; release every QObject/shortcut you create in `unload()`; write UI strings as `tr("中文", "English")`; do not hard-code absolute paths.
 
 ---
 
-## 📥 Installation
+## 📦 Installation
 
-### Option A — ZIP install (recommended, works out of the box)
+### Option A — install from ZIP (recommended)
 
-Two builds are attached to the [Releases](https://github.com/KGSINYA/qgis-pro-toolbox/releases) page:
+1. Download `pro_toolbox-1.1.1.zip` from [Releases](https://github.com/KGSINYA/qgis-pro-toolbox/releases).
+2. QGIS → **Plugins → Manage and Install Plugins… → Install from ZIP**.
+3. Select the ZIP, install, enable **Pro Toolbox**.
+4. Open it from **Plugins → Pro Toolbox** (or the toolbar button).
 
-- **`pro_toolbox-1.1.0.zip` (full offline build, recommended)** — ships the `libs/` offline wheels, so the **06 Word report** module works on air-gapped intranets.
-- **`pro_toolbox-1.1.0-light.zip` (light build)** — no offline `.whl` files, much smaller; for users with a configured Python environment or without the Word report requirement.
+The ZIP root is already `pro_toolbox/` — do not re-zip the folder yourself.
 
-Steps:
-
-1. Download either `.zip` (no need to extract it);
-2. In QGIS open **Plugins → Manage and Install Plugins → Install from ZIP**;
-3. Select the ZIP and click **Install Plugin**;
-4. Make sure **Pro Toolbox** is ticked in the installed list — a 🛠️ button appears on the toolbar; click it to open the toolbox.
-
-### Option B — clone the source (recommended for developers)
+### Option B — clone into the profile
 
 ```bash
-# Windows
-cd "%APPDATA%\QGIS\QGIS3\profiles\default\python\plugins"
 git clone https://github.com/KGSINYA/qgis-pro-toolbox.git pro_toolbox
 ```
 
-```bash
-# macOS
-cd ~/Library/Application\ Support/QGIS/QGIS3/profiles/default/python/plugins
-git clone https://github.com/KGSINYA/qgis-pro-toolbox.git pro_toolbox
-```
+Move the `pro_toolbox` folder into your QGIS plugin directory:
 
-```bash
-# Linux
-cd ~/.local/share/QGIS/QGIS3/profiles/default/python/plugins
-git clone https://github.com/KGSINYA/qgis-pro-toolbox.git pro_toolbox
-```
-
-### Verify the installation
-
-- Open the toolbox — the header status should read **`Showing: 8`** (in the `🌟 All modules` view).
-- The UI language follows QGIS on first launch; switch any time with **`🌐 中文界面 / English`** in the header.
-
----
-
-## 🔌 Offline dependencies (zero-config)
-
-The full build embeds four wheels under `libs/`, made for air-gapped machines:
-
-| Wheel | Purpose |
+| OS | Path |
 |---|---|
-| `python_docx-1.2.0-py3-none-any.whl` | Word template report generation |
-| `typing_extensions-4.16.0-py3-none-any.whl` | Typing compatibility layer |
-| `lxml-6.1.3-cp39-cp39-win_amd64.whl` | QGIS ≤ 3.39 (Python 3.9 / Windows x64) |
-| `lxml-6.1.3-cp312-cp312-win_amd64.whl` | QGIS ≥ 3.40 (Python 3.12 / Windows x64) |
+| Windows | `%APPDATA%\QGIS\QGIS3\profiles\default\python\plugins\` |
+| macOS | `~/Library/Application Support/QGIS/QGIS3/profiles/default/python/plugins/` |
+| Linux | `~/.local/share/QGIS/QGIS3/profiles/default/python/plugins/` |
 
-On first use, `06_word_report.py` picks the lxml wheel matching the running Python interpreter, extracts it to `libs/_extracted/<ABI tag>` and mounts that folder on `sys.path`. The other seven modules never touch `libs/` and run on any QGIS 3.16+.
+Then enable it in the Plugin Manager and click **Rescan & Reload**.
 
----
+### Light vs full package
 
-## ⌨️ Shortcut reference
-
-| Shortcut | Module | Action |
+| Package | Size | Contents |
 |---|---|---|
-| `←` / `→` | 02 Layer cycling | Switch visibility to the previous / next layer inside the locked group |
-| `Numpad 1 – Numpad 5` | 03 Numpad macros | Inject preset long text into the focused attribute cell (optional auto-Enter); Windows only |
-| `F4` (rebindable to F5/Space/F8) | 04 QA/QC | Mark the current feature `QA_Status` as passed and zoom to the next unchecked one |
-
-> Note: the 02, 03 and 04 listeners can be switched on/off in their own panels; when off, the keys are fully released and never interfere with typing or mapping shortcuts.
+| `pro_toolbox-1.1.1.zip` | ≈ 8.4 MB | Plugin code + 4 offline wheels (the full experience) |
+| `pro_toolbox-1.1.1-light.zip` | ≈ 106 KB | Plugin code only; everything except Word reports works immediately |
 
 ---
 
-## 🛡 Privacy & security
+## 🧠 Offline wheels & runtime matrix
 
-- **No network**: the code contains no `urllib` / `requests` / `QNetwork` / `socket` / `subprocess` calls. Nothing leaves your machine (the 99 Module Studio works via clipboard copy/paste — no API key, no network request — so it is safe on physically isolated intranets).
-- **No telemetry**: no usage statistics, no registry writes, no project uploads.
-- **Local-only state**: workspace presets and module ordering live in `addons/workspace_config.json`, which is listed in `.gitignore` and excluded from packages.
+Python dependencies are vendored as wheels and unpacked **on first use** into `libs/_extracted/cp<major><minor>/`, which is prepended to `sys.path`. No `pip`, no network, no environment variables.
+
+| Wheel | Tags | Used by |
+|---|---|---|
+| `python_docx-1.2.0-py3-none-any.whl` | pure Python | Word report |
+| `typing_extensions-4.16.0-py3-none-any.whl` | pure Python | python-docx |
+| `lxml-6.1.3-cp39-cp39-win_amd64.whl` | CPython 3.9 / Windows x64 | Word report on QGIS ≤ 3.39 |
+| `lxml-6.1.3-cp312-cp312-win_amd64.whl` | CPython 3.12 / Windows x64 | Word report on QGIS ≥ 3.40 |
+
+| QGIS / Python | Word report |
+|---|---|
+| QGIS 3.16–3.39 (Python 3.9) | ✅ cp39 wheel included |
+| QGIS 3.40+ (Python 3.12) | ✅ cp312 wheel included |
+| macOS / Linux | ⚠️ replace `lxml` with a wheel built for your platform (`pip download lxml --only-binary=:all: --platform <platform> --python-version <ver> -d libs`) |
+
+The other seven micro-apps never touch `libs/`.
+
+---
+
+## ⌨️ Shortcuts
+
+| Key | Module | Action |
+|---|---|---|
+| `←` / `→` | 02 Layer switcher | Cycle visibility inside the selected layer group |
+| `F4` | 04 QA/QC | Mark the current feature **approved (green)** and cruise to the next unreviewed one |
+| `F5` | 04 QA/QC | Mark the current feature **flagged (purple)** and cruise on |
+| Numpad keys | 03 Quick input | Inject the configured macro text (Windows only) |
+
+QA/QC navigation also has **⬅️ Previous**, **⏭️ Next unreviewed** and **🔄 Reset (0)** buttons, plus a zoom-to-feature / pan-to-center mode switch.
+
+---
+
+## 🗂 Workspaces — one panel per project
+
+1. Put modules into category folders (e.g. `addons/02_遥感影像处理/`).
+2. Open **⚙️ Module Manager** and create a workspace preset (e.g. *River Survey*).
+3. Tick exactly the modules this project needs, pin the ones that must always load, and reorder the rest.
+4. **Save & Reload UI** — only the enabled modules are mounted; the rest cost no UI, timers or shortcuts.
+5. The preset and the current view persist in `addons/workspace_config.json`.
+
+Typical presets:
+
+- **River survey**: auto-save, quick input, table-to-points, Word report.
+- **Remote-sensing QA**: QA/QC review, raster cleaner.
+- **Everything**: all modules, for training and demos.
+
+---
+
+## 📖 Step-by-step guides
+
+### Guide 1 — Put twenty scripts into one panel (5 steps)
+
+1. Group your scripts into category folders: `addons/01_core/`, `addons/02_remote_sensing/` … (file names must not start with `_`).
+2. In each script: `from base_addon import BaseAddon, tr`, inherit `BaseAddon`, and define `title`, `order`, `setup_ui()` and `unload()`.
+3. Click **🔄 Rescan & Reload** in the dock header.
+4. Open **⚙️ Module Manager**: tick the modules this project needs, pin the always-on ones, reorder the rest.
+5. Save the selection as a workspace preset (e.g. *River Survey*) and switch presets in one click later.
+
+### Guide 2 — Build a new tool in 30 seconds (AI studio)
+
+1. Open **99 · AI Module Studio**, describe the need in plain language (e.g. "rename layers by a code field"), and click **Generate prompt**.
+2. Copy the prompt to DeepSeek / ChatGPT, then paste the returned single-file code back into the studio.
+3. Click **Pre-check & install**: after the AST check passes, the file is written to `addons/` and hot-mounted — no restart.
+
+### Guide 3 — Remove black borders from imagery (07)
+
+1. Open **07 · Raster NoData cleaner** and pick the target raster (or enable **auto-watch newly added rasters**).
+2. Choose *write 0/255 into NoData* or *exact RGB transparency*; enable smooth resampling / contrast stretch if needed.
+3. Click **Apply**. Test on a copy first — review the output against your original imagery.
+
+---
+
+## 🔒 Privacy & no network
+
+- No HTTP requests, no telemetry, no crash reporting, no API keys.
+- Project data and generated files never leave the machine.
+- The AI studio only **builds a prompt**; you copy it to a model yourself. Nothing is sent by QGIS.
+- Generated modules are written locally and checked with `ast` before mounting; review the code before enabling, exactly as you would review any script.
+- `workspace_config.json`, `numpad_macro_config.json` and `libs/_extracted/` are local runtime files and are git-ignored.
 
 ---
 
 ## ❓ FAQ
 
-**Q1: I moved a module into a category folder in the manager — how do I view it quickly?**
+**Is this a plugin manager?**
+No. It does not install QGIS plugins. It composes **modules inside one plugin** — a different unit of composition, with a different lifecycle (hot mount, per-project enable/disable, unmount without restart).
 
-A: Click the matching folder in the **🔖 category bookmarks** on the left (e.g. `📂 02_遥感影像处理`), or pick it in the **🗂️ View** drop-down in the header's second row. The panel then shows that folder's modules plus every module you pinned with `📌 Global Pin`.
+**Why not just use Processing?**
+Processing is run-and-forget batch work. This is a persistent, keyboard-first console that reacts to the live canvas and holds state between actions.
 
-**Q2: The bookmark sidebar takes width — can I hide it?**
+**Why not User Profiles?**
+Profiles switch the whole environment and require a new QGIS process. Workspaces here switch only the module set, in place, without closing the project.
 
-A: Yes. Click **`◀ Collapse sidebar`** in the header's second row and it folds away completely; the drop-down next to it still switches every workspace and category instantly.
+**Does it work offline / on an intranet?**
+Yes — that is the design goal. Wheels are bundled; no pip, no network.
 
-**Q3: The 99 studio says "setup_ui method not found" for AI-generated code.**
+**Which QGIS versions?**
+3.16 to 3.99. The four bundled wheels cover Python 3.9 (QGIS ≤ 3.39) and Python 3.12 (QGIS ≥ 3.40) on Windows x64; other platforms need a matching `lxml` wheel for Word reports.
 
-A: That means the prompt generated by the studio was not used and the AI invented another interface name (e.g. `initGui` or `get_widget`). Re-copy the contract prompt with the blue button and send it again — the resulting code passes the pre-check.
+**Can I use my own modules?**
+Yes. Copy `addons/_template_addon.py`, write `setup_ui()`, rescan. One file is a complete distribution unit.
 
-**Q4: I edited `main.py` but "Rescan & Reload" did not refresh the layout.**
+**Does switching language lose module state?**
+Yes — modules are re-instantiated on switch. This is intentional: it keeps the loader simple and robust. Finish the dialog before switching.
 
-A: "Rescan" hot-reloads the addon modules under `addons/`. If you changed the micro-kernel `main.py` itself, untick and re-tick **Pro Toolbox** under **Plugins → Manage and Install Plugins → Installed** (one second, still no QGIS restart) and the new layout appears.
-
-**Q5: Antivirus flags the 03 numpad module.**
-
-A: Module 03 uses the native Windows `RegisterHotKey` + `SendInput` APIs for global hotkeys and text injection — the same approach used by input-method tools and macro utilities. If you do not need it, hide it in the module manager.
+**Windows-only features?**
+Quick input (numpad macros) uses the Win32 hotkey API and is hidden on other platforms. Everything else is cross-platform.
 
 ---
 
 ## 🗺 Roadmap
 
-- [x] **1.0.0** First public release: 6 production modules + hot-swap loader
-- [x] Live bilingual UI switching (`i18n.py`)
-- [x] Module enable/disable switches with persisted config (`workspace_config.json`)
-- [x] **1.1.0** Folder-based module library with collapsible horizontal bookmarks, workspace presets and module manager, 07 raster NoData cleaner, 99 AI Module Studio, headless smoke suite
-- [ ] **1.2.0** Module config import/export bundles (share a team workspace + module set in one click)
-- [ ] QGIS 4 / PyQt6 compatibility
-- [ ] Incremental delta backups for autosave (changed features only)
+- **1.2** — mount **already-installed QGIS plugins** into workspace categories (organise, not install); module API contract v1; Processing provider bridge for batch-friendly modules.
+- **1.3** — export any micro-app as a standalone QGIS plugin; optional, curated module catalog with an AST capability scan.
+- **2.0** — signed module manifests, one-click team distribution, cross-platform offline wheel bundles.
 
 ---
 
 ## 🤝 Contributing
 
-PRs and issues are very welcome, especially:
-
-- new `addons/` modules built with the **99 AI Module Studio** (send a PR with a short description or screenshot);
-- cross-platform fixes and documentation improvements.
-
-Before submitting: make sure `python build_zip.py --dry-run` lists files cleanly and that no local `workspace_config.json`, caches or test data enter the repository.
+- One micro-app per PR; keep it a single file where possible.
+- Follow the contract (`title`, `order`, `setup_ui`, `unload`) and release every QObject.
+- All UI strings must be `tr("中文", "English")`; comments and docstrings in English.
+- No network calls, no absolute paths, no third-party binaries.
+- Run `python -m py_compile` on every `.py` and, if you can, `tests/test_plugin_smoke.py`.
+- PRs that add a module should include a short screenshot and a one-line description.
 
 ---
 
 ## 📄 License
 
-- Released under the **GNU General Public License v3.0** (`LICENSE` holds the full GPL-3.0 text; copyright and third-party licenses are in `NOTICE`).
-- The QGIS plugin repository requires GPL v2 or later; this project uses GPL-3.0.
-
----
+GPL-3.0-or-later. See [LICENSE](LICENSE) and [NOTICE](NOTICE) (third-party wheels: python-docx MIT, lxml BSD-3-Clause, typing_extensions PSF-2.0).
 
 ## 👤 Author
 
-| | |
-|---|---|
-| Author | **KGSINYA** |
-| Email | kgsinya@163.com |
-| GitHub | [@KGSINYA](https://github.com/KGSINYA) |
-| Issues | [Issues](https://github.com/KGSINYA/qgis-pro-toolbox/issues) |
-
-If this project saves you some overtime, a ⭐ Star on GitHub is the best thanks!
-
----
+**KGSINYA** — <kgsinya@163.com>
+Repository: <https://github.com/KGSINYA/qgis-pro-toolbox>
 
 ## ⚠️ Disclaimer
 
-- This project is independently developed and is not affiliated with QGIS.org / OSGeo; QGIS is a registered trademark of QGIS.org.
-- Some modules modify layer properties or the editing state of the current project. Back up important production data first (or enable the **01 Autosave** module). The author accepts no liability for data loss or production incidents caused by using this software.
+Provided as-is, without warranty. Auto-save snapshots and generated reports are conveniences, not a backup strategy — keep your own backups. Test new micro-apps on a copy of your project before using them on production data.
