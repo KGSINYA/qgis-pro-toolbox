@@ -3,7 +3,7 @@ name=Pro Toolbox
 qgisMinimumVersion=3.16
 qgisMaximumVersion=3.99
 description=An AI-native micro-app workspace and hot-swappable container for QGIS: one single-file BaseAddon contract turns any .py file into a dock tab without restarting, with project-scoped workspaces, a runtime bilingual UI and fully offline wheels. Ships eight production modules: crash-proof autosave with one-click restore, layer visibility cycling, numpad macro input, QA/QC review with red/green/purple rule rendering, table-to-point mapping with batch map export, template-driven Word reports, a raster NoData cleaner, and an AI module studio. 面向 QGIS 的 AI 原生微应用工作台与热插拔容器：一份单文件 BaseAddon 契约让任意 .py 免重启挂载为 Tab，支持按项目工作区、运行时中英双语与完全离线 wheel；内置八个生产模块：防崩自动存档与一键回溯、图层可见性轮播、小键盘宏录入、红绿紫规则渲染质检、表格转点与批量出图、Word 模板报表、影像去黑边、AI 模块工坊。
-version=1.1.1
+version=1.1.2
 author=KGSINYA
 email=kgsinya@163.com
 about=Pro Toolbox is a micro-kernel workspace for QGIS, not another plugin bundle. The kernel owns exactly five responsibilities: one dock, one tab host, one module loader, one bilingual runtime and one module/workspace manager. Everything else is a standalone micro-app under addons/, discovered at runtime in the root folder and one level of sub-folders. Drop a file in, click Rescan, and a new tab appears without restarting QGIS.
@@ -23,7 +23,8 @@ category=Vector
 icon=icon.png
 experimental=False
 deprecated=False
-changelog=1.1.1
+changelog=1.1.2
+    1.1.2: QGIS plugins.qgis.org Bandit hardening: every deliberately swallowed exception now records a debug diagnostic through safe_log.log_ignored and is annotated for the mandatory B110 rule; no functional changes, all eight modules untouched in behaviour.
     1.1.1: positioning refresh: README and plugin metadata rewritten around the micro-kernel workspace philosophy (single-file contract, interactive dock, project-scoped hot-swap, AI-native loop); the QA/QC module is upgraded with red/green/purple rule rendering, native yellow highlight, F4/F5 marking, auto-cruise and a live progress dashboard; step-by-step guides added to both READMEs.
     1.1.0: folder-based addon discovery with optional bookmark sidebar; workspace presets, pinned core modules and a module manager (enable/disable, reorder); raster NoData / black-border cleaner with auto-watch and resampling; AI Module Studio with contract prompt, AST pre-check and hot mount; tests/ smoke suite; version bumped to 1.1.0.
     1.0.0: First public release: hot-swappable addon loader, auto-save with version rotation and one-click restore, arrow-key layer cycling, numpad macro input, QA/QC pass-through, table-to-point mapping with batch map export, and template-driven Word reports.

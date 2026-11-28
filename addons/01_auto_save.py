@@ -10,6 +10,7 @@ from qgis.PyQt.QtWidgets import (QVBoxLayout, QHBoxLayout, QPushButton, QLabel,
 from qgis.core import QgsProject, QgsVectorFileWriter, QgsMapLayer, Qgis
 
 from base_addon import BaseAddon, tr
+from safe_log import log_ignored
 
 class AutoSaveAddon(BaseAddon):
     title = tr("💾 自动存档", "💾 Autosave")
@@ -172,8 +173,8 @@ class AutoSaveAddon(BaseAddon):
             if os.path.exists(old_dir):
                 try:
                     shutil.rmtree(old_dir)
-                except Exception:
-                    pass
+                except Exception as exc:  # nosec B110
+                    log_ignored("addons/01_auto_save.py:175", exc)
 
         self.iface.statusBarIface().showMessage(
             tr(f"已自动备份 {len(editing_layers)} 个编辑中图层",

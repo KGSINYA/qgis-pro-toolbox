@@ -13,6 +13,7 @@ from qgis.core import (
 )
 
 from base_addon import BaseAddon, tr
+from safe_log import log_ignored
 
 class QaqcAddon(BaseAddon):
     title = tr("属性质检", "Attribute Review")
@@ -40,8 +41,8 @@ class QaqcAddon(BaseAddon):
                 try:
                     sc.setEnabled(False)
                     sc.deleteLater()
-                except Exception:
-                    pass
+                except Exception as exc:  # nosec B110
+                    log_ignored("addons/04_qaqc.py:43", exc)
                 setattr(self, attr, None)
 
     def setup_ui(self, parent_widget):

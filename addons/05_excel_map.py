@@ -22,6 +22,7 @@ from qgis.core import (QgsProject, QgsVectorFileWriter, QgsField, QgsVectorLayer
 from qgis.gui import QgsProjectionSelectionWidget, QgsVertexMarker, QgsMapToolEmitPoint
 
 from base_addon import BaseAddon, tr
+from safe_log import log_ignored
 
 class ExcelMapAddon(BaseAddon):
     title = tr("📊 表格转点制图", "📊 Table to Points")
@@ -429,8 +430,8 @@ class ExcelMapAddon(BaseAddon):
             if math.isnan(val) or math.isinf(val):
                 return None, tr("数值无效 (NaN/Inf)", "Invalid value (NaN/Inf)")
             return val, None
-        except ValueError:
-            pass
+        except ValueError as exc:  # nosec B110
+            log_ignored("addons/05_excel_map.py:432", exc)
 
         # 2. Try to parse it as DMS
         dms_match = re.match(
@@ -576,15 +577,15 @@ class ExcelMapAddon(BaseAddon):
             try:
                 target_scale = int(scale_text.split("1:")[1].replace(",", "").strip())
                 canvas.zoomScale(target_scale)
-            except Exception:
-                pass
+            except Exception as exc:  # nosec B110
+                log_ignored("addons/05_excel_map.py:579", exc)
         canvas.refresh()
 
         # 6. Trigger the native QGIS flash animation and draw the crosshair marker
         try:
             canvas.flashGeometries([QgsGeometry.fromPointXY(target_pt)], canvas_crs, flashes=3, duration=500)
-        except Exception:
-            pass
+        except Exception as exc:  # nosec B110
+            log_ignored("addons/05_excel_map.py:586", exc)
 
         self.clear_markers()
         if self.chk_keep_marker.isChecked():
@@ -609,8 +610,8 @@ class ExcelMapAddon(BaseAddon):
         for m in self.markers:
             try:
                 canvas.scene().removeItem(m)
-            except Exception:
-                pass
+            except Exception as exc:  # nosec B110
+                log_ignored("addons/05_excel_map.py:612", exc)
         self.markers.clear()
         canvas.refresh()
 
@@ -839,7 +840,8 @@ class ExcelMapAddon(BaseAddon):
                 if need_transform:
                     try:
                         pt_xy = transform.transform(pt_xy)
-                    except Exception:
+                    except Exception as exc:  # nosec B110
+                        log_ignored("addons/05_excel_map.py:842", exc)
                         continue
 
                 rect = QgsRectangle(pt_xy, pt_xy)
@@ -873,8 +875,8 @@ class ExcelMapAddon(BaseAddon):
                 try:
                     image.save(out_path, "PNG")
                     success_count += 1
-                except Exception:
-                    pass
+                except Exception as exc:  # nosec B110
+                    log_ignored("addons/05_excel_map.py:876", exc)
 
             self.btn_excel_run.setEnabled(True)
             self.btn_excel_run.setText(tr("📋 开始清洗数据、建点与出图", "📋 Clean data, build points and export maps"))

@@ -212,8 +212,8 @@ def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         try:
             sys.stdout.reconfigure(encoding="utf-8", errors="replace")
-        except Exception:
-            pass
+        except Exception as exc:  # nosec B110
+            print(f'warning: build_zip.py:215: {exc}', file=sys.stderr)
 
     ap = argparse.ArgumentParser(
         description="Package this QGIS plugin into a ZIP ready for plugins.qgis.org.",

@@ -1,3 +1,4 @@
+import logging
 # -*- coding: utf-8 -*-
 """End-to-end smoke tests for Pro Toolbox.
 
@@ -189,8 +190,8 @@ def main():
         try:
             if plugin is not None:
                 plugin.unload()
-        except Exception:
-            pass
+        except Exception as exc:  # nosec B110
+            logging.getLogger(__name__).debug("Ignored exception in tests/test_plugin_smoke.py:192: %s", exc)
         app.exitQgis()
         if tmp_plugin and os.path.isdir(tmp_plugin):
             shutil.rmtree(os.path.dirname(tmp_plugin), ignore_errors=True)

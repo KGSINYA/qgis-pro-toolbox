@@ -9,6 +9,7 @@ from qgis.PyQt.QtCore import Qt, QThread, pyqtSignal
 from qgis.PyQt.QtWidgets import QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QTextEdit, QCheckBox
 
 from base_addon import BaseAddon, tr
+from safe_log import log_ignored
 
 # ---------- Windows low-level key hooks and simulated input ----------
 IS_WINDOWS = os.name == "nt"
@@ -193,8 +194,8 @@ class NumpadMacroAddon(BaseAddon):
             with open(self.config_file, 'w', encoding='utf-8') as f:
                 json.dump(data, f, ensure_ascii=False, indent=4)
             self.iface.messageBar().pushMessage(tr("成功", "Success"), tr("快捷输入配置已保存", "Quick input configuration saved"), level=0, duration=2)
-        except Exception:
-            pass
+        except Exception as exc:  # nosec B110
+            log_ignored("addons/03_numpad_macro.py:196", exc)
 
     def load_macro_config(self):
         if os.path.exists(self.config_file):
@@ -207,5 +208,5 @@ class NumpadMacroAddon(BaseAddon):
                     key_id = int(k)
                     if key_id in self.text_boxes:
                         self.text_boxes[key_id].setPlainText(v)
-            except Exception:
-                pass
+            except Exception as exc:  # nosec B110
+                log_ignored("addons/03_numpad_macro.py:210", exc)

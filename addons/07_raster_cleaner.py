@@ -23,6 +23,7 @@ from qgis.core import (
 )
 
 from base_addon import BaseAddon, tr
+from safe_log import log_ignored
 
 class RasterCleanerAddon(BaseAddon):
     order = 7
@@ -179,8 +180,8 @@ class RasterCleanerAddon(BaseAddon):
         if self._signal_connected:
             try:
                 QgsProject.instance().layersAdded.disconnect(self._on_layers_added)
-            except Exception:
-                pass
+            except Exception as exc:  # nosec B110
+                log_ignored("addons/07_raster_cleaner.py:182", exc)
             self._signal_connected = False
 
     # ==================== Internal logic ====================

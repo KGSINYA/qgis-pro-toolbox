@@ -23,6 +23,7 @@ if current_dir not in sys.path:
     sys.path.insert(0, current_dir)
 
 from base_addon import BaseAddon
+from safe_log import log_ignored
 from i18n import LANG_EN, LANG_ZH, current_language, set_language, tr
 
 DEFAULT_CATEGORY_FOLDERS = [
@@ -473,8 +474,8 @@ class ProToolboxPlugin:
             if not os.path.exists(p):
                 try:
                     os.makedirs(p, exist_ok=True)
-                except Exception:
-                    pass
+                except Exception as exc:  # nosec B110
+                    log_ignored("main.py:476", exc)
 
     def get_all_subfolders(self, include_empty=True):
         folders = []
@@ -514,8 +515,8 @@ class ProToolboxPlugin:
                     data = json.load(f)
                 if isinstance(data, dict):
                     cfg.update(data)
-            except Exception:
-                pass
+            except Exception as exc:  # nosec B110
+                log_ignored("main.py:517", exc)
 
         # Hard check: if workspaces was emptied in an old config, restore defaults and write back at once
         if not isinstance(cfg.get("workspaces"), dict) or len(cfg["workspaces"]) == 0:

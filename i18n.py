@@ -18,6 +18,7 @@ the addon tabs after calling :func:`set_language`, which re-executes every
 addon module so all ``title`` attributes and ``setup_ui()`` strings are
 re-evaluated in the new language.
 """
+from safe_log import log_ignored
 
 LANG_EN = "en"
 LANG_ZH = "zh"
@@ -57,8 +58,8 @@ def detect_language():
             locale = str(settings.value(LOCALE_KEY, "") or "").strip()
             if locale:
                 return normalize(locale)
-        except Exception:
-            pass
+        except Exception as exc:  # nosec B110
+            log_ignored("i18n.py:60", exc)
     return LANG_EN
 
 
@@ -85,8 +86,8 @@ def set_language(lang, persist=True):
         if settings is not None:
             try:
                 settings.setValue(SETTINGS_KEY, new_lang)
-            except Exception:
-                pass
+            except Exception as exc:  # nosec B110
+                log_ignored("i18n.py:88", exc)
     return changed
 
 

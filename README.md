@@ -15,7 +15,7 @@
 ![Python](https://img.shields.io/badge/Python-3.x-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey?style=flat-square)
 ![PRs](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square)
-![Version](https://img.shields.io/badge/version-1.1.1-orange?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.1.2-orange?style=flat-square)
 
 </div>
 
@@ -113,7 +113,7 @@ Distribution is equally flat: a micro-app is **one `.py` file**. Send it in a ch
 
 ---
 
-## 🧩 Built-in micro-apps (v1.1.1)
+## 🧩 Built-in micro-apps (v1.1.2)
 
 | # | Module | What it does | Why it is different |
 |---|---|---|---|
@@ -215,7 +215,7 @@ Rules of the contract: keep `title`, `order`, `setup_ui(parent_widget)`, `unload
 
 ### Option A — install from ZIP (recommended)
 
-1. Download `pro_toolbox-1.1.1.zip` from [Releases](https://github.com/KGSINYA/qgis-pro-toolbox/releases).
+1. Download `pro_toolbox-1.1.2.zip` from [Releases](https://github.com/KGSINYA/qgis-pro-toolbox/releases).
 2. QGIS → **Plugins → Manage and Install Plugins… → Install from ZIP**.
 3. Select the ZIP, install, enable **Pro Toolbox**.
 4. Open it from **Plugins → Pro Toolbox** (or the toolbar button).
@@ -242,8 +242,8 @@ Then enable it in the Plugin Manager and click **Rescan & Reload**.
 
 | Package | Size | Contents |
 |---|---|---|
-| `pro_toolbox-1.1.1.zip` | ≈ 8.4 MB | Plugin code + 4 offline wheels (the full experience) |
-| `pro_toolbox-1.1.1-light.zip` | ≈ 106 KB | Plugin code only; everything except Word reports works immediately |
+| `pro_toolbox-1.1.2.zip` | ≈ 8.4 MB | Plugin code + 4 offline wheels (the full experience) |
+| `pro_toolbox-1.1.2-light.zip` | ≈ 106 KB | Plugin code only; everything except Word reports works immediately |
 
 ---
 
