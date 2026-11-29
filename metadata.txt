@@ -2,19 +2,58 @@
 name=Pro Toolbox
 qgisMinimumVersion=3.16
 qgisMaximumVersion=3.99
-description=An AI-native micro-app workspace and hot-swappable container for QGIS: one single-file BaseAddon contract turns any .py file into a dock tab without restarting, with project-scoped workspaces, a runtime bilingual UI and fully offline wheels. Ships eight production modules: crash-proof autosave with one-click restore, layer visibility cycling, numpad macro input, QA/QC review with red/green/purple rule rendering, table-to-point mapping with batch map export, template-driven Word reports, a raster NoData cleaner, and an AI module studio. 面向 QGIS 的 AI 原生微应用工作台与热插拔容器：一份单文件 BaseAddon 契约让任意 .py 免重启挂载为 Tab，支持按项目工作区、运行时中英双语与完全离线 wheel；内置八个生产模块：防崩自动存档与一键回溯、图层可见性轮播、小键盘宏录入、红绿紫规则渲染质检、表格转点与批量出图、Word 模板报表、影像去黑边、AI 模块工坊。
+description=A lightweight, modular side-panel workspace for daily GIS tasks. Ships with 8 ready-to-use tools (F4/F5 fast polygon review, batch map export, Word reports, auto-save, raster cleaning) and lets you turn any single .py script into a dock tab without restarting QGIS. 轻量、好用的 QGIS 侧边栏工作台：内置 8 个高频生产工具（F4/F5 极速审图斑、坐标批量出图、Word 模板报表、防崩自动存档等），并支持将任意单文件 Python 脚本免重启挂载为独立面板。
 version=1.1.2
 author=KGSINYA
 email=kgsinya@163.com
-about=Pro Toolbox is a micro-kernel workspace for QGIS, not another plugin bundle. The kernel owns exactly five responsibilities: one dock, one tab host, one module loader, one bilingual runtime and one module/workspace manager. Everything else is a standalone micro-app under addons/, discovered at runtime in the root folder and one level of sub-folders. Drop a file in, click Rescan, and a new tab appears without restarting QGIS.
-    Why it exists: in the LLM era a 50-line PyQGIS tool costs minutes to generate, but twenty of them cost a toolbar, a startup delay and a packaging ceremony. The Plugin Manager needs a whole plugin per tool; Processing is run-and-forget; User Profiles switch the entire environment and require a new process. Pro Toolbox offers a single-file contract, a persistent interactive dock (global hotkeys, live canvas selection, progress dashboards) and project-scoped workspaces that mount only the modules a job needs and hot-reload in place when the workspace or language changes.
-    Built-in modules: timed GPKG snapshots with rotation and one-click restore; arrow-key layer cycling inside a group; numpad macro injection through the Win32 hotkey API; a QA/QC review console that creates QA_Status, paints red for unreviewed, green for approved and purple for flagged, marks with F4/F5, keeps the current feature under QGIS' native yellow highlight and cruises to the next unreviewed feature with a live progress bar; coordinate jump plus table-to-point mapping with batch map export; Word reports from an existing .docx template with per-column field and image mapping; a raster NoData and black-border cleaner with auto-watch and resampling; and the AI Module Studio (contract prompt, external LLM, AST pre-check, hot mount). Module manager, language switch and rescan live in the dock header.
-    Runtime: Python dependencies ship as wheels in libs/ and are unpacked on first use into libs/_extracted/cp39 or libs/_extracted/cp312, which is prepended to sys.path. Two lxml wheels are bundled: cp39 for Python 3.9 (QGIS 3.39 and earlier) and cp312 for Python 3.12 (QGIS 3.40 and later); the loader picks the one matching the running interpreter. No pip, no network, no API keys, no telemetry.
-    中文简介：Pro Toolbox 是 QGIS 的微内核工作台，而不是又一份插件合集。内核只负责五件事：一个 Dock、一个 Tab 宿主、一个模块加载器、一个双语运行时、一个模块/工作区管理器。其余一切是 addons/ 下的独立微应用，运行时在根目录与一层子文件夹中自动发现。把文件放进去、点一下「重新扫描」，新 Tab 即刻挂载，无需重启 QGIS。
-    为什么需要它：在 AI 辅助编程时代，生成一个 50 行的 PyQGIS 小工具只需几分钟；但二十个小工具会变成爆炸的顶栏、变慢的启动和一整套打包仪式。插件管理器要求一个工具对应一个完整插件；Processing 是跑完即走的批处理；用户配置切换整套环境且必须新开进程。Pro Toolbox 提供单文件契约、常驻交互式 Dock（全局快捷键、画布实时选择、进度盘）与项目级工作区：只挂载本作业需要的模块，切换工作区或语言时原地热重载。
-    内置模块：定时 GPKG 快照（版本轮转与一键回溯）；图层组内方向键轮播；Win32 热键的小键盘宏注入；质检控制台（创建 QA_Status，未审红、通过绿、存疑紫，F4/F5 标记，当前要素保持 QGIS 原生亮黄高亮，自动巡航到下一个未审要素并实时更新进度）；坐标跳转与表格转点批量出图；基于既有 .docx 模板的 Word 报表（逐列映射字段与图片）；影像去黑边与 NoData 清理（自动监听与重采样）；以及 AI 模块工坊（契约提示词、外部大模型、AST 预检、热挂载）。模块管理器、语言切换与重新扫描位于 Dock 顶部。
-    运行时：Python 依赖以 wheel 形式随包，首次使用时解压到 libs/_extracted/cp39 或 cp312 并前插到 sys.path。内置 cp39（Python 3.9，QGIS 3.39 及更早）与 cp312（Python 3.12，QGIS 3.40 及更新）两个 lxml wheel，加载器按当前解释器自动选择。无需 pip、无需网络、无 API Key、无遥测。
-    Privacy: no network access and no telemetry; project data and generated files never leave the machine. The AI studio only builds a prompt, you copy it to a model yourself.
+about=Pro Toolbox is a modular side-panel workspace built for everyday GIS production.
+
+    Why I built this:
+    Nowadays, it only takes a few minutes to write a 50-line PyQGIS script with the help of AI. However, turning twenty small scripts into actual plugins means twenty toolbar icons, slow startups, and endless packaging boilerplate. On the other hand, Processing scripts close right after running—they can't stay open on the side to listen to hotkeys or interact live with your map canvas.
+
+    I wanted a clean, persistent dock where small tools can live together peacefully:
+    • Single-File Simplicity: Drop a standalone .py script into the addons/ folder, click Rescan, and it mounts as a clean tab in 0.1s—no QGIS restart needed.
+    • Project Workspaces: Working on a river survey today and remote sensing QA tomorrow? Toggle only the tabs you need and keep your interface clutter-free.
+    • Bilingual & Offline: Switch between English and Chinese anytime. All dependencies are pre-bundled—no pip install, no internet required.
+
+    What's included out of the box (8 daily production tools):
+    1. Fast QA/QC Review: Built for checking thousands of features. Colors features by status (Red = Unreviewed, Green = Approved, Purple = Flagged), keeps QGIS's native bright-yellow highlight on the current target, and lets you press F4/F5 to grade and auto-jump to the next feature.
+    2. Coordinate Jump & Batch Map Export: Jump to coordinates or import a table of points to batch-export map layouts.
+    3. Word Report Generator: Fill existing .docx templates with attribute fields and exported map images row by row.
+    4. Crash-Proof Autosave: Timed GeoPackage snapshots with rotation and one-click rollback when QGIS crashes.
+    5. Layer Visibility Cycling: Use arrow keys to flip through layers inside a group—great for comparing multi-temporal imagery.
+    6. Numpad Macro Input: Bind numpad keys to quickly fill repetitive attributes.
+    7. Raster NoData & Black-Border Cleaner: Clean up messy imagery edges and resample on the fly.
+    8. AI Prompt Studio: Generates a ready-to-use prompt contract so you can ask any LLM (ChatGPT, Claude, DeepSeek) to write new .py tools that plug right into this toolbox.
+
+    Privacy & Runtime Note:
+    Fully offline. No telemetry, no network calls, and no API keys required—your spatial data never leaves your computer. (For technical reviewers: platform-matched lxml wheels for Python 3.9/3.12 are bundled locally in libs/ so users never have to run pip).
+
+    ---
+
+    中文简介：
+    Pro Toolbox 是一个为日常 GIS 生产打造的侧边栏模块化工作台。
+
+    为什么做这个插件：
+    在 AI 时代，借助大模型写一个几十行的 PyQGIS 小工具只要几分钟。但痛点在于“怎么用起来”：如果每个小工具都打包成独立插件，顶栏很快就会塞满图标，改一行代码还要重启 QGIS；如果写成 Processing 脚本，跑完弹窗就关了，没法常驻在屏幕旁边配合画布做高频交互（比如边看图边按快捷键审图斑）。
+
+    因此，我设计了这个轻量级的“侧边栏容器”：
+    • 极简扩展：只需写一个独立的 .py 文件丢进 addons/ 目录，点一下“重新扫描”，0.1 秒即可挂载为新的功能页签，无需重启 QGIS。
+    • 按项目开关模块：做外业核查或做内业出图时，可以只勾选当前工作需要的几个模块，界面干净，不占内存。
+    • 开箱即用：支持中英双语一键切换；内置了所需的离线依赖，无需配环境、无需 pip、完全断网可用。
+
+    内置 8 个开箱即用的实战模块：
+    1. 图斑极速质检 (QA/QC)：专为海量图斑审查设计。自动渲染未审(红)/通过(绿)/存疑(紫)，保留 QGIS 原生亮黄色高亮锁定当前目标；左手按 F4(通过) / F5(存疑) 即可自动巡航跳到下一个未审图斑，带实时进度条。
+    2. 坐标跳转与表格批量出图：支持快速定位坐标，或导入表格批量转点并自动套用布局出图。
+    3. Word 模板报表生成：读取现有的 .docx 模板，将图层属性字段与导出图片逐行自动填入表格。
+    4. 防崩自动存档：定时生成 GPKG 快照并自动轮转，QGIS 意外崩溃时可一键回溯。
+    5. 图层可见性轮播：用方向键在图层组内快速上下切换显示，非常适合多期遥感影像对比。
+    6. 小键盘宏录入：将常用属性绑定到小键盘，单手快速录入属性。
+    7. 影像去黑边与 NoData 清理：快速处理遥感影像黑边与无效值重采样。
+    8. AI 模块工坊：内置写好的“单文件开发提示词”，你可以直接复制给任何 AI（DeepSeek/ChatGPT 等），让它帮你写出能直接放进本工具箱运行的新模块。
+
+    隐私与安全：
+    插件没有任何联网请求，无遥测、无需填 API Key，所有业务数据均留在你的本地电脑中。
 tracker=https://github.com/KGSINYA/qgis-pro-toolbox/issues
 repository=https://github.com/KGSINYA/qgis-pro-toolbox
 homepage=https://github.com/KGSINYA/qgis-pro-toolbox

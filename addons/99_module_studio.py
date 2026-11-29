@@ -12,7 +12,7 @@ from qgis.PyQt.QtWidgets import (
 )
 from qgis.core import Qgis
 
-from base_addon import BaseAddon, tr
+from base_addon import BaseAddon, current_language, tr
 
 class ModuleStudioAddon(BaseAddon):
     order = 99
@@ -135,15 +135,20 @@ class ModuleStudioAddon(BaseAddon):
         if not filename.endswith(".py"):
             filename += ".py"
         tab_title = self.edit_tab_title.text().strip() or "⚡ Custom Tool"
-
         m = re.match(r"^(\d+)", filename)
         order_num = int(m.group(1)) if m else self._detect_next_order()
-
         user_idea = self.txt_idea.toPlainText().strip()
-        if not user_idea:
-            user_idea = tr("（请在此处补充你的具体 GIS 功能需求，例如：批量处理图层、属性表计算或自动化制图等）",
-                           "(Please describe your specific QGIS tool requirements here)")
 
+        if current_language() == "zh":
+            if not user_idea:
+                user_idea = "（请在此处补充你的具体 GIS 功能需求，例如：批量处理图层、属性表计算或自动化制图等）"
+            return self._build_prompt_zh(filename, tab_title, order_num, user_idea)
+
+        if not user_idea:
+            user_idea = "(Describe your specific QGIS tool requirements here, e.g. batch processing layers, attribute calculations or automated cartography.)"
+        return self._build_prompt_en(filename, tab_title, order_num, user_idea)
+
+    def _build_prompt_zh(self, filename, tab_title, order_num, user_idea):
         fence = chr(96) * 3
         lines = [
             "你现在是精通 PyQGIS 3.x 与 PyQt5 的资深 GIS 插件架构师。",
@@ -159,12 +164,12 @@ class ModuleStudioAddon(BaseAddon):
             "",
             "1. 导入规范：",
             "   - 必须从基座导入：`from base_addon import BaseAddon, tr`",
-            "   - 所有 UI 界面字符串必须使用双语函数包装：`tr(\"中文文本\", \"English Text\")`",
+            '   - 所有 UI 界面字符串必须使用双语函数包装：`tr("中文文本", "English Text")`',
             "   - PyQt 组件统一从 `qgis.PyQt.QtWidgets`, `qgis.PyQt.QtCore`, `qgis.PyQt.QtGui` 导入。",
             "",
             "2. 类定义与初始化签名（严禁修改参数个数）：",
             "   - 必须继承 `BaseAddon`。",
-            f"   - 类属性必须包含：`order = {order_num}` 和 `title = tr(\"{tab_title}\", \"{tab_title}\")`。",
+            f'   - 类属性必须包含：`order = {order_num}` 和 `title = tr("{tab_title}", "{tab_title}")`。',
             "   - `__init__` 方法签名必须严格接收 `(self, iface, dock_widget, plugin_dir)` 四个参数并调用 `super().__init__(iface, dock_widget, plugin_dir)`。",
             "",
             "3. UI 挂载方法（严禁写 get_widget 或 create_widget，主程序只调用 setup_ui）：",
@@ -190,11 +195,11 @@ class ModuleStudioAddon(BaseAddon):
             "",
             "class CustomProAddon(BaseAddon):",
             f"    order = {order_num}",
-            f"    title = tr(\"{tab_title}\", \"{tab_title}\")",
+            f'    title = tr("{tab_title}", "{tab_title}")',
             "",
             "    def __init__(self, iface, dock_widget, plugin_dir):",
             "        super().__init__(iface, dock_widget, plugin_dir)",
-            f"        self.title = tr(\"{tab_title}\", \"{tab_title}\")",
+            f'        self.title = tr("{tab_title}", "{tab_title}")',
             "",
             "    def setup_ui(self, parent_widget):",
             "        layout = QVBoxLayout(parent_widget)",
@@ -208,7 +213,76 @@ class ModuleStudioAddon(BaseAddon):
             "        pass",
             fence,
             "",
-            f"请直接输出完整的 `{filename}` Python 源码，不要省略任何实现细节，确保代码可以直接复制粘贴运行！"
+            f"请直接输出完整的 `{filename}` Python 源码，不要省略任何实现细节，确保代码可以直接复制粘贴运行！",
+        ]
+        return "\n".join(lines)
+
+    def _build_prompt_en(self, filename, tab_title, order_num, user_idea):
+        fence = chr(96) * 3
+        lines = [
+            "You are a senior GIS plugin architect with deep expertise in PyQGIS 3.x and PyQt5.",
+            f"Write a new standalone feature module for my hot-swappable Pro Toolbox: `{filename}`.",
+            "",
+            "### 1. What I need:",
+            user_idea,
+            "",
+            "---",
+            "",
+            "### 2. Hard interface contract (follow it 100% — violations cause a blank tab or a loader error):",
+            "The host `main.py` scans and mounts `addons/*.py` at runtime. Your code must follow this contract exactly:",
+            "",
+            "1. Imports:",
+            "   - Always import from the host: `from base_addon import BaseAddon, tr`",
+            '   - Wrap every user-facing string as `tr("Chinese text", "English text")` (Simplified Chinese first, English second).',
+            "   - Import PyQt5 classes from `qgis.PyQt.QtWidgets`, `qgis.PyQt.QtCore` and `qgis.PyQt.QtGui`.",
+            "",
+            "2. Class definition and constructor signature (do not change the arity):",
+            "   - Inherit from `BaseAddon`.",
+            f'   - Class attributes must include `order = {order_num}` and `title = tr("{tab_title}", "{tab_title}")`.',
+            "   - `__init__` must accept exactly `(self, iface, dock_widget, plugin_dir)` and call `super().__init__(iface, dock_widget, plugin_dir)`.",
+            "",
+            "3. UI mounting (never write get_widget or create_widget; the host only calls setup_ui):",
+            "   - The host creates `tab_widget = QWidget()` and then calls `addon_instance.setup_ui(tab_widget)`.",
+            "   - Implement `def setup_ui(self, parent_widget):` and attach `QVBoxLayout(parent_widget)` directly to `parent_widget`.",
+            "",
+            "4. Cleanup:",
+            "   - Implement `def unload(self):` and disconnect signals, timers or shortcuts there; use `pass` when nothing is bound.",
+            "",
+            "---",
+            "",
+            "### 3. Reference skeleton (build the full implementation on top of this):",
+            f"{fence}python",
+            "# -*- coding: utf-8 -*-",
+            "from qgis.PyQt.QtCore import Qt",
+            "from qgis.PyQt.QtWidgets import (",
+            "    QVBoxLayout, QHBoxLayout, QGroupBox, QLabel,",
+            "    QPushButton, QComboBox, QMessageBox",
+            ")",
+            "from qgis.core import QgsProject, Qgis",
+            "from base_addon import BaseAddon, tr",
+            "",
+            "",
+            "class CustomProAddon(BaseAddon):",
+            f"    order = {order_num}",
+            f'    title = tr("{tab_title}", "{tab_title}")',
+            "",
+            "    def __init__(self, iface, dock_widget, plugin_dir):",
+            "        super().__init__(iface, dock_widget, plugin_dir)",
+            f'        self.title = tr("{tab_title}", "{tab_title}")',
+            "",
+            "    def setup_ui(self, parent_widget):",
+            "        layout = QVBoxLayout(parent_widget)",
+            "        layout.setSpacing(10)",
+            "",
+            "        # Build your QGroupBox and interactive widgets here...",
+            "",
+            "        layout.addStretch()",
+            "",
+            "    def unload(self):",
+            "        pass",
+            fence,
+            "",
+            f"Output the complete source code of `{filename}` with no omissions so it can be pasted and run as-is.",
         ]
         return "\n".join(lines)
 
