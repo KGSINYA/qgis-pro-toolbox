@@ -7,15 +7,15 @@ import inspect
 import importlib
 import importlib.util
 
-from qgis.PyQt.QtCore import Qt
+from qgis.PyQt.QtCore import Qt, QMimeData, QUrl
 from qgis.PyQt.QtWidgets import (
     QDockWidget, QWidget, QVBoxLayout, QHBoxLayout,
-    QPushButton, QLabel, QTabWidget, QAction, QComboBox,
+    QPushButton, QLabel, QTabWidget, QTabBar, QAction, QComboBox,
     QDialog, QTreeWidget, QTreeWidgetItem, QHeaderView,
     QInputDialog, QMessageBox, QAbstractItemView, QListWidget,
-    QListWidgetItem, QFrame
+    QListWidgetItem, QFrame, QMenu, QApplication, QFileDialog
 )
-from qgis.PyQt.QtGui import QIcon
+from qgis.PyQt.QtGui import QIcon, QDrag, QDesktopServices
 from qgis.core import Qgis
 
 current_dir = os.path.dirname(__file__)
@@ -26,12 +26,63 @@ from base_addon import BaseAddon
 from safe_log import log_ignored
 from i18n import LANG_EN, LANG_ZH, current_language, set_language, tr
 
+# 默认分类目录
 DEFAULT_CATEGORY_FOLDERS = [
     "01_通用核心模块",
     "02_遥感影像处理",
     "03_矢量与拓扑处理",
     "04_属性与报表工具"
 ]
+
+# 默认分类目录的中英双语显示映射
+BUILTIN_FOLDER_I18N = {
+    "01_通用核心模块": ("01_通用核心模块", "01_Core & General"),
+    "01_general": ("01_通用核心模块", "01_Core & General"),
+    "02_遥感影像处理": ("02_遥感影像处理", "02_Raster & Imagery"),
+    "02_raster": ("02_遥感影像处理", "02_Raster & Imagery"),
+    "03_矢量与拓扑处理": ("03_矢量与拓扑处理", "03_Vector & Topology"),
+    "03_vector": ("03_矢量与拓扑处理", "03_Vector & Topology"),
+    "04_属性与报表工具": ("04_属性与报表工具", "04_Attributes & Reports"),
+    "04_qa_report": ("04_属性与报表工具", "04_Attributes & Reports"),
+}
+
+def format_folder_display(folder_name, plugin_config=None):
+    """根据当前语言返回分类文件夹的显示名称"""
+    if not folder_name:
+        return tr("📂 根目录未归类", "📂 Root Uncategorized")
+    if plugin_config:
+        aliases = plugin_config.get("folder_aliases", {})
+        if folder_name in aliases:
+            alias_val = aliases[folder_name]
+            if isinstance(alias_val, dict):
+                return alias_val.get("zh" if current_language() == LANG_ZH else "en", folder_name)
+            elif isinstance(alias_val, str) and "|" in alias_val:
+                parts = [p.strip() for p in alias_val.split("|", 1)]
+                return parts[0] if current_language() == LANG_ZH else parts[1]
+    if "|" in folder_name:
+        parts = [p.strip() for p in folder_name.split("|", 1)]
+        return parts[0] if current_language() == LANG_ZH else parts[1]
+    if folder_name in BUILTIN_FOLDER_I18N:
+        zh_name, en_name = BUILTIN_FOLDER_I18N[folder_name]
+        return zh_name if current_language() == LANG_ZH else en_name
+    return folder_name
+
+def open_in_system_explorer(path, select_file=False):
+    """Open a folder with the desktop's native file manager (Qt cross-platform).
+
+    Uses QDesktopServices instead of subprocess so the plugin ships without
+    command-execution code paths (no Bandit B404/B603/B607 findings).
+    """
+    norm_path = os.path.normpath(path)
+    try:
+        if os.path.isfile(norm_path):
+            target = os.path.dirname(norm_path)
+        else:
+            target = norm_path
+        if os.path.isdir(target):
+            QDesktopServices.openUrl(QUrl.fromLocalFile(target))
+    except Exception as exc:
+        log_ignored("main.py:open_in_system_explorer", exc)
 
 def _ensure_core_modules():
     global tr, current_language, set_language
@@ -64,12 +115,221 @@ def _ensure_core_modules():
     set_language = i18n_module.set_language
     return i18n_module, base_addon_module
 
+class DraggableTabBar(QTabBar):
+    """支持栏内左右拖拽排序及跨区域拖拽归类的自定义 TabBar"""
+    def __init__(self, plugin, parent=None):
+        super().__init__(parent)
+        self.plugin = plugin
+        self._drag_start_pos = None
+        self._drag_tab_index = -1
+        self.setMovable(True)
+        self.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.customContextMenuRequested.connect(self._on_context_menu)
+        self.tabMoved.connect(self._on_tab_moved)
+
+    def _on_tab_moved(self, from_idx, to_idx):
+        self.plugin.on_main_tab_reordered(from_idx, to_idx)
+
+    def mousePressEvent(self, event):
+        if event.button() == Qt.LeftButton:
+            self._drag_start_pos = event.pos()
+            self._drag_tab_index = self.tabAt(event.pos())
+        super().mousePressEvent(event)
+
+    def mouseMoveEvent(self, event):
+        if (
+            event.buttons() & Qt.LeftButton
+            and self._drag_start_pos is not None
+            and self._drag_tab_index >= 0
+        ):
+            pos = event.pos()
+            out_of_bar = (
+                pos.x() < -12
+                or pos.y() < -18
+                or pos.y() > self.height() + 18
+            )
+            if out_of_bar:
+                cur_idx = self.currentIndex() if self.currentIndex() >= 0 else self._drag_tab_index
+                rel_id = self.plugin.get_tab_rel_id(cur_idx)
+                if rel_id:
+                    self._drag_start_pos = None
+                    self._drag_tab_index = -1
+                    drag = QDrag(self)
+                    mime = QMimeData()
+                    mime.setData("application/x-protoolbox-relid", rel_id.encode("utf-8"))
+                    mime.setText(rel_id)
+                    drag.setMimeData(mime)
+                    drag.exec_(Qt.MoveAction)
+                    return
+        super().mouseMoveEvent(event)
+
+    def mouseReleaseEvent(self, event):
+        self._drag_start_pos = None
+        self._drag_tab_index = -1
+        super().mouseReleaseEvent(event)
+
+    def _on_context_menu(self, pos):
+        tab_idx = self.tabAt(pos)
+        if tab_idx < 0:
+            return
+        rel_id = self.plugin.get_tab_rel_id(tab_idx)
+        if not rel_id:
+            return
+        self.plugin.show_module_tab_context_menu(rel_id, self.mapToGlobal(pos))
+
+class DropSidebarList(QListWidget):
+    """支持接收模块拖拽归类与外部 .py 脚本拖入安装的侧边栏列表"""
+    def __init__(self, plugin, parent=None):
+        super().__init__(parent)
+        self.plugin = plugin
+        self.setAcceptDrops(True)
+        self.setDragDropMode(QAbstractItemView.DropOnly)
+        self.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.customContextMenuRequested.connect(self.plugin.on_sidebar_context_menu)
+        self.itemDoubleClicked.connect(self.plugin.on_sidebar_item_double_clicked)
+
+    def dragEnterEvent(self, event):
+        mime = event.mimeData()
+        if mime.hasFormat("application/x-protoolbox-relid") or mime.hasUrls():
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event):
+        mime = event.mimeData()
+        if mime.hasFormat("application/x-protoolbox-relid") or mime.hasUrls():
+            item = self.itemAt(event.pos())
+            if item:
+                self.setCurrentItem(item)
+            event.acceptProposedAction()
+        else:
+            super().dragMoveEvent(event)
+
+    def dropEvent(self, event):
+        item = self.itemAt(event.pos())
+        nav_id = item.data(Qt.UserRole) if item else "cat:__root__"
+        mime = event.mimeData()
+
+        if mime.hasFormat("application/x-protoolbox-relid"):
+            rel_id = bytes(mime.data("application/x-protoolbox-relid")).decode("utf-8")
+            self.plugin.handle_module_dropped_to_nav(rel_id, nav_id)
+            event.acceptProposedAction()
+            return
+
+        if mime.hasUrls():
+            py_files = []
+            for url in mime.urls():
+                local_path = url.toLocalFile()
+                if local_path and local_path.endswith(".py") and os.path.isfile(local_path):
+                    py_files.append(local_path)
+            if py_files:
+                self.plugin.handle_external_py_dropped(py_files, nav_id)
+                event.acceptProposedAction()
+                return
+
+        super().dropEvent(event)
+
+class ManagerDragTreeWidget(QTreeWidget):
+    """支持内部拖拽归类、排序及外部 .py 文件拖入的树形控件"""
+    def __init__(self, dialog, parent=None):
+        super().__init__(parent)
+        self.dialog = dialog
+        self.setAcceptDrops(True)
+        self.setDragEnabled(True)
+        self.setDragDropMode(QAbstractItemView.DragDrop)
+        self.setDefaultDropAction(Qt.MoveAction)
+        self._dragged_rel_id = None
+
+    def startDrag(self, supportedActions):
+        item = self.currentItem()
+        if not item or item.parent() is None:
+            return
+        rel_id = item.data(0, Qt.UserRole)
+        if not rel_id:
+            return
+        self._dragged_rel_id = rel_id
+        drag = QDrag(self)
+        mime = QMimeData()
+        mime.setData("application/x-protoolbox-tree-relid", rel_id.encode("utf-8"))
+        mime.setText(rel_id)
+        drag.setMimeData(mime)
+        drag.exec_(Qt.MoveAction)
+        self._dragged_rel_id = None
+
+    def dragEnterEvent(self, event):
+        mime = event.mimeData()
+        if (
+            mime.hasFormat("application/x-protoolbox-tree-relid")
+            or mime.hasFormat("application/x-protoolbox-relid")
+            or mime.hasUrls()
+        ):
+            event.acceptProposedAction()
+        else:
+            super().dragEnterEvent(event)
+
+    def dragMoveEvent(self, event):
+        mime = event.mimeData()
+        if (
+            mime.hasFormat("application/x-protoolbox-tree-relid")
+            or mime.hasFormat("application/x-protoolbox-relid")
+            or mime.hasUrls()
+        ):
+            target_item = self.itemAt(event.pos())
+            if target_item:
+                self.setCurrentItem(target_item)
+            event.acceptProposedAction()
+        else:
+            super().dragMoveEvent(event)
+
+    def dropEvent(self, event):
+        mime = event.mimeData()
+        pos = event.pos()
+        target_item = self.itemAt(pos)
+
+        target_folder = ""
+        insert_before_rel_id = None
+
+        if target_item is not None:
+            if target_item.parent() is None:
+                target_folder = target_item.data(0, Qt.UserRole) or ""
+            else:
+                parent_node = target_item.parent()
+                target_folder = parent_node.data(0, Qt.UserRole) or ""
+                insert_before_rel_id = target_item.data(0, Qt.UserRole)
+
+        if mime.hasFormat("application/x-protoolbox-tree-relid") or mime.hasFormat("application/x-protoolbox-relid"):
+            fmt = (
+                "application/x-protoolbox-tree-relid"
+                if mime.hasFormat("application/x-protoolbox-tree-relid")
+                else "application/x-protoolbox-relid"
+            )
+            rel_id = bytes(mime.data(fmt)).decode("utf-8")
+            self.dialog.handle_tree_module_drop(rel_id, target_folder, insert_before_rel_id)
+            event.acceptProposedAction()
+            return
+
+        if mime.hasUrls():
+            py_files = []
+            for url in mime.urls():
+                local_path = url.toLocalFile()
+                if local_path and local_path.endswith(".py") and os.path.isfile(local_path):
+                    py_files.append(local_path)
+            if py_files:
+                nav_id = f"cat:{target_folder}" if target_folder else "cat:__root__"
+                self.dialog.plugin.handle_external_py_dropped(py_files, nav_id)
+                self.dialog._populate_tree()
+                event.acceptProposedAction()
+                return
+
+        super().dropEvent(event)
+
 class ModuleManagerDialog(QDialog):
+    """模块与分类管理对话框"""
     def __init__(self, plugin):
         super().__init__(plugin.dock_widget)
         self.plugin = plugin
-        self.setWindowTitle(tr("⚙️ 模块与分类工作区管理器", "⚙️ Module & Category Manager"))
-        self.resize(700, 560)
+        self.setWindowTitle(tr("模块与分类管理", "Module & Category Manager"))
+        self.resize(750, 560)
         self._build_ui()
         self._populate_tree()
 
@@ -77,64 +337,64 @@ class ModuleManagerDialog(QDialog):
         layout = QVBoxLayout(self)
 
         tip = QLabel(tr(
-            "💡 <b>超简操作指南：</b><br>"
-            "• <b>按文件夹归类：</b>选中任意模块 -> 点击下方<b>【📁 归入分类文件夹...】</b>，即可把它放进对应的功能区（左侧书签栏会自动同步）！<br>"
-            "• <b>通用模块常驻 (📌)：</b>选中常用模块 -> 点击<b>【📌 切换全局常驻】</b>，无论你在左边切换到哪个分类书签，它都会一直保留显示！<br>"
-            "• <b>随时隐藏/排序：</b>去掉模块前面的勾选即可隐藏该模块（无需剪切文件）；点击<b>【⬆️ 上移 / ⬇️ 下移】</b>自由调整排列顺序。",
-            "💡 <b>Quick Guide:</b><br>"
-            "• Select any module and click <b>[📁 Move to Category Folder...]</b> to organize modules into Left Bookmark sections.<br>"
-            "• Click <b>[📌 Toggle Global Pin]</b> on core modules so they stay visible across all category bookmarks.<br>"
-            "• Uncheck modules to hide them without deleting files, or use <b>[⬆️ Up / ⬇️ Down]</b> to reorder."
+            "<b>操作说明：</b><br>"
+            "• <b>拖拽操作：</b>可在下方列表中将模块直接拖入其他分类文件夹，或上下拖动调整显示顺序；也支持从外部直接拖入 <code>.py</code> 文件。<br>"
+            "• <b>右键菜单：</b>右键点击任意文件夹或模块项，可执行新建、导入、重命名、设为常驻或删除操作。<br>"
+            "• <b>主界面快捷操作：</b>在主界面直接左右拖动标签页可调整顺序，将标签页拖向左侧书签栏可归入对应分类。",
+            "<b>Instructions:</b><br>"
+            "• <b>Drag & Drop:</b> Drag modules between folders to categorize, drag up/down to reorder, or drop external <code>.py</code> files into the list.<br>"
+            "• <b>Context Menu:</b> Right-click any folder or module for creation, import, rename, global pin, or deletion options.<br>"
+            "• <b>Main Window Shortcuts:</b> Drag tabs left/right to reorder, or drag a tab onto the left bookmark panel to categorize."
         ))
         tip.setWordWrap(True)
-        tip.setStyleSheet("background:#E3F2FD; color:#0D47A1; padding:8px; border-radius:4px;")
+        tip.setStyleSheet("background:#F1F5F9; color:#334155; padding:8px; border:1px solid #CBD5E1; border-radius:4px;")
         layout.addWidget(tip)
 
-        # Top workspace preset bar
-        ws_bar = QHBoxLayout()
-        ws_bar.addWidget(QLabel(tr("🗂️ 当前编辑的工作区方案:", "🗂️ Active Workspace Preset:")))
-        self.combo_ws = QComboBox()
-        self._refresh_ws_combo()
-        self.combo_ws.currentTextChanged.connect(self._on_ws_selected)
-        ws_bar.addWidget(self.combo_ws, 1)
-
-        btn_new_ws = QPushButton(tr("➕ 新建工作区方案", "➕ New Preset"))
-        btn_new_ws.clicked.connect(self._create_workspace)
-        ws_bar.addWidget(btn_new_ws)
-
-        btn_new_folder = QPushButton(tr("📁 新建分类文件夹", "📁 New Folder"))
+        top_bar = QHBoxLayout()
+        btn_new_folder = QPushButton(tr("📁 新建分类文件夹", "📁 New Category Folder"))
+        btn_new_folder.setStyleSheet("padding: 5px 10px;")
         btn_new_folder.clicked.connect(self._create_category_folder)
-        ws_bar.addWidget(btn_new_folder)
 
-        btn_del_ws = QPushButton(tr("🗑️ 删除方案", "🗑️ Delete"))
-        btn_del_ws.clicked.connect(self._delete_workspace)
-        ws_bar.addWidget(btn_del_ws)
-        layout.addLayout(ws_bar)
+        btn_import_py = QPushButton(tr("📥 导入外部 .py 模块...", "📥 Import .py Module..."))
+        btn_import_py.setStyleSheet("padding: 5px 10px;")
+        btn_import_py.clicked.connect(lambda: self._import_external_py_to_folder(""))
 
-        # Module tree grouped by category folder
-        self.tree = QTreeWidget()
+        btn_open_explorer = QPushButton(tr("📂 打开 addons 目录", "📂 Open addons/ Directory"))
+        btn_open_explorer.setStyleSheet("padding: 5px 10px;")
+        btn_open_explorer.clicked.connect(lambda: open_in_system_explorer(self.plugin.addons_dir))
+
+        top_bar.addWidget(btn_new_folder)
+        top_bar.addWidget(btn_import_py)
+        top_bar.addWidget(btn_open_explorer)
+        top_bar.addStretch()
+        layout.addLayout(top_bar)
+
+        self.tree = ManagerDragTreeWidget(self)
         self.tree.setHeaderLabels([
-            tr("模块名称 / 所属分类文件夹", "Module / Category Folder"),
-            tr("常驻属性", "Pin Mode"),
-            tr("文件位置", "File Path"),
-            tr("排序号", "Order")
+            tr("模块名称 / 分类目录", "Module / Category Folder"),
+            tr("显示属性", "Pin Mode"),
+            tr("相对路径", "Relative Path"),
+            tr("排序权重", "Order")
         ])
         self.tree.header().setSectionResizeMode(0, QHeaderView.Stretch)
         self.tree.header().setSectionResizeMode(1, QHeaderView.ResizeToContents)
         self.tree.header().setSectionResizeMode(2, QHeaderView.ResizeToContents)
         self.tree.header().setSectionResizeMode(3, QHeaderView.ResizeToContents)
         self.tree.setSelectionMode(QAbstractItemView.SingleSelection)
+        self.tree.setContextMenuPolicy(Qt.CustomContextMenu)
+        self.tree.customContextMenuRequested.connect(self._on_tree_context_menu)
+        self.tree.itemDoubleClicked.connect(self._on_tree_item_double_clicked)
+        self.tree.itemChanged.connect(self._on_tree_item_checked_changed)
         layout.addWidget(self.tree, 1)
 
-        # Quick action bar
         ctrl_bar = QHBoxLayout()
-        btn_all = QPushButton(tr("☑️ 全选", "☑️ All"))
+        btn_all = QPushButton(tr("☑️ 全部启用", "☑️ Enable All"))
         btn_all.clicked.connect(lambda: self._set_all_checked(True))
-        btn_none = QPushButton(tr("⬜ 全不选", "⬜ None"))
+        btn_none = QPushButton(tr("⬜ 全部禁用", "⬜ Disable All"))
         btn_none.clicked.connect(lambda: self._set_all_checked(False))
 
-        btn_pin = QPushButton(tr("📌 切换全局常驻(通用)", "📌 Toggle Global Pin"))
-        btn_pin.setStyleSheet("color: #D84315; font-weight: bold; padding: 4px 8px;")
+        btn_pin = QPushButton(tr("📌 切换全局常驻", "📌 Toggle Global Pin"))
+        btn_pin.setStyleSheet("padding: 4px 8px;")
         btn_pin.clicked.connect(self._toggle_pin_selected)
 
         btn_up = QPushButton(tr("⬆️ 上移", "⬆️ Up"))
@@ -142,8 +402,8 @@ class ModuleManagerDialog(QDialog):
         btn_down = QPushButton(tr("⬇️ 下移", "⬇️ Down"))
         btn_down.clicked.connect(lambda: self._move_selected(1))
 
-        btn_move_folder = QPushButton(tr("📁 归入分类文件夹...", "📁 Move to Category Folder..."))
-        btn_move_folder.setStyleSheet("color: #1565C0; font-weight: bold; padding: 4px 10px;")
+        btn_move_folder = QPushButton(tr("📁 移动至分类...", "📁 Move to Category..."))
+        btn_move_folder.setStyleSheet("padding: 4px 10px;")
         btn_move_folder.clicked.connect(self._move_to_subfolder)
 
         ctrl_bar.addWidget(btn_all)
@@ -155,48 +415,95 @@ class ModuleManagerDialog(QDialog):
         ctrl_bar.addWidget(btn_move_folder)
         layout.addLayout(ctrl_bar)
 
-        # Bottom save / cancel bar
         bottom_bar = QHBoxLayout()
         bottom_bar.addStretch()
-        btn_save = QPushButton(tr("✅ 保存配置并立即刷新界面", "✅ Save & Reload UI"))
+        btn_save = QPushButton(tr("保存并刷新", "Save & Refresh"))
         btn_save.setStyleSheet(
-            "QPushButton { background-color: #2E7D32; color: white; font-weight: bold; padding: 8px 18px; border-radius: 4px; }"
+            "QPushButton { background-color: #1976D2; color: white; font-weight: bold; padding: 6px 16px; border-radius: 4px; }"
         )
         btn_save.clicked.connect(self._save_and_apply)
 
         btn_cancel = QPushButton(tr("关闭", "Close"))
-        btn_cancel.setStyleSheet("padding: 8px 14px;")
-        btn_cancel.clicked.connect(self.reject)
+        btn_cancel.setStyleSheet("padding: 6px 14px;")
+        btn_cancel.clicked.connect(self._save_and_apply)
 
         bottom_bar.addWidget(btn_save)
         bottom_bar.addWidget(btn_cancel)
         layout.addLayout(bottom_bar)
 
-    def _current_ws_key(self):
-        ws_dict = self.plugin.config.setdefault("workspaces", {})
-        if not ws_dict:
-            ws_dict["🌟 全部模块 (All)"] = {"disabled": []}
-        active = self.plugin.config.get("active_workspace", "")
-        if active not in ws_dict:
-            active = next(iter(ws_dict.keys()))
-            self.plugin.config["active_workspace"] = active
-        return active
+    def _get_disabled_set(self):
+        disabled = self.plugin.config.get("disabled_modules", [])
+        return set(disabled)
 
-    def _refresh_ws_combo(self):
-        self.combo_ws.blockSignals(True)
-        self.combo_ws.clear()
-        workspaces = self.plugin.config.get("workspaces", {})
-        for ws_name in workspaces.keys():
-            self.combo_ws.addItem(ws_name)
-        active = self._current_ws_key()
-        idx = self.combo_ws.findText(active)
-        if idx >= 0:
-            self.combo_ws.setCurrentIndex(idx)
-        self.combo_ws.blockSignals(False)
+    def _populate_tree(self, select_rel_id=None):
+        self.tree.blockSignals(True)
+        self.tree.clear()
 
-    def _save_current_tree_to_ws(self, ws_name):
-        if not ws_name or self.tree.topLevelItemCount() == 0:
-            return
+        discovered = self.plugin.discover_all_addon_classes()
+        disabled_set = self._get_disabled_set()
+        custom_orders = self.plugin.config.get("custom_orders", {})
+        pinned_set = set(self.plugin.config.get("pinned_modules", []))
+
+        groups = {"": []}
+        for folder in self.plugin.get_all_subfolders(include_empty=True):
+            groups[folder] = []
+
+        for item in discovered:
+            cat = item["category"]
+            groups.setdefault(cat, []).append(item)
+
+        item_to_select = None
+
+        for cat_name in sorted(groups.keys()):
+            items = groups[cat_name]
+            cat_node = QTreeWidgetItem(self.tree)
+            if cat_name == "":
+                cat_label = tr(
+                    f"📂 addons 根目录未归类 ({len(items)})",
+                    f"📂 addons/ Root Uncategorized ({len(items)})"
+                )
+            else:
+                disp = format_folder_display(cat_name, self.plugin.config)
+                cat_label = f"📁 {disp} ({len(items)})"
+            cat_node.setText(0, cat_label)
+            cat_node.setData(0, Qt.UserRole, cat_name)
+            cat_node.setFlags(
+                (cat_node.flags() | Qt.ItemIsAutoTristate | Qt.ItemIsUserCheckable | Qt.ItemIsDropEnabled)
+                & ~Qt.ItemIsDragEnabled
+            )
+            cat_node.setExpanded(True)
+
+            items.sort(key=lambda x: (
+                999999 if x["rel_id"].endswith("99_module_studio.py") else custom_orders.get(x["rel_id"], x["default_order"]),
+                x["default_order"],
+                x["rel_id"]
+            ))
+
+            for info in items:
+                child = QTreeWidgetItem(cat_node)
+                title_str = getattr(info["cls"], "title", info["cls"].__name__)
+                rel_id = info["rel_id"]
+                is_pinned = (rel_id in pinned_set) or rel_id.endswith("99_module_studio.py")
+
+                child.setText(0, title_str)
+                child.setText(1, tr("📌 全局常驻", "📌 Pinned") if is_pinned else tr("常规", "Normal"))
+                child.setText(2, rel_id)
+                eff_order = custom_orders.get(rel_id, info["default_order"])
+                child.setText(3, str(eff_order))
+                child.setData(0, Qt.UserRole, rel_id)
+                child.setFlags(child.flags() | Qt.ItemIsDragEnabled | Qt.ItemIsDropEnabled | Qt.ItemIsUserCheckable)
+
+                is_enabled = rel_id not in disabled_set
+                child.setCheckState(0, Qt.Checked if is_enabled else Qt.Unchecked)
+
+                if select_rel_id and rel_id == select_rel_id:
+                    item_to_select = child
+
+        self.tree.blockSignals(False)
+        if item_to_select:
+            self.tree.setCurrentItem(item_to_select)
+
+    def _sync_tree_state_to_config(self):
         disabled = []
         custom_orders = self.plugin.config.setdefault("custom_orders", {})
         root = self.tree.invisibleRootItem()
@@ -206,97 +513,190 @@ class ModuleManagerDialog(QDialog):
             for j in range(cat_node.childCount()):
                 ch = cat_node.child(j)
                 rel_id = ch.data(0, Qt.UserRole)
+                if not rel_id:
+                    continue
                 if ch.checkState(0) != Qt.Checked:
                     disabled.append(rel_id)
-                custom_orders[rel_id] = global_rank
-                global_rank += 1
-        self.plugin.config.setdefault("workspaces", {})[ws_name] = {"disabled": disabled}
+                if not rel_id.endswith("99_module_studio.py"):
+                    custom_orders[rel_id] = global_rank * 10
+                    global_rank += 1
 
-    def _populate_tree(self):
-        self.tree.blockSignals(True)
-        self.tree.clear()
+        self.plugin.config["disabled_modules"] = disabled
+        ws_dict = self.plugin.config.setdefault("workspaces", {})
+        ws_dict["🌟 全部模块 (All)"] = {"disabled": disabled}
+        self.plugin.save_config()
 
-        discovered = self.plugin.discover_all_addon_classes()
-        ws_name = self.combo_ws.currentText() or self._current_ws_key()
-        ws_data = self.plugin.config.get("workspaces", {}).get(ws_name, {})
-        disabled_list = set(ws_data.get("disabled", []))
-        custom_orders = self.plugin.config.get("custom_orders", {})
-        pinned_set = set(self.plugin.config.get("pinned_modules", []))
+    def _on_tree_item_checked_changed(self, item, column):
+        if column == 0:
+            self._sync_tree_state_to_config()
 
-        # List every category subfolder on disk, including empty ones, so the tree mirrors the layout
-        groups = {"": []}
-        for folder in self.plugin.get_all_subfolders(include_empty=True):
-            groups[folder] = []
+    def handle_tree_module_drop(self, rel_id, target_folder, insert_before_rel_id=None):
+        self._sync_tree_state_to_config()
 
-        for item in discovered:
-            cat = item["category"]
-            groups.setdefault(cat, []).append(item)
-
-        for cat_name in sorted(groups.keys()):
-            items = groups[cat_name]
-            cat_node = QTreeWidgetItem(self.tree)
-            if cat_name == "":
-                cat_label = tr(f"📦 addons 根目录 ({len(items)} 个模块)", f"📦 addons/ Root ({len(items)} modules)")
-            else:
-                cat_label = f"📂 {cat_name} ({len(items)})"
-            cat_node.setText(0, cat_label)
-            cat_node.setFlags(cat_node.flags() | Qt.ItemIsAutoTristate | Qt.ItemIsUserCheckable)
-            cat_node.setExpanded(True)
-
-            items.sort(key=lambda x: custom_orders.get(x["rel_id"], x["default_order"]))
-
-            for info in items:
-                child = QTreeWidgetItem(cat_node)
-                title_str = getattr(info["cls"], "title", info["cls"].__name__)
-                rel_id = info["rel_id"]
-                is_pinned = (rel_id in pinned_set) or rel_id.endswith("99_module_studio.py")
-
-                child.setText(0, title_str)
-                child.setText(1, tr("📌 全局常驻", "📌 Pinned") if is_pinned else tr("普通", "Normal"))
-                child.setText(2, rel_id)
-                eff_order = custom_orders.get(rel_id, info["default_order"])
-                child.setText(3, str(eff_order))
-                child.setData(0, Qt.UserRole, rel_id)
-
-                is_enabled = rel_id not in disabled_list
-                child.setCheckState(0, Qt.Checked if is_enabled else Qt.Unchecked)
-
-        self.tree.blockSignals(False)
-
-    def _on_ws_selected(self, new_ws_name):
-        if not new_ws_name:
+        new_rel_id = self.plugin.move_module_file(rel_id, target_folder)
+        if not new_rel_id:
             return
-        prev_ws = self.plugin.config.get("active_workspace")
-        if prev_ws and prev_ws != new_ws_name:
-            self._save_current_tree_to_ws(prev_ws)
-        self.plugin.config["active_workspace"] = new_ws_name
-        self.plugin.config["active_nav"] = f"ws:{new_ws_name}"
-        self._populate_tree()
+
+        if insert_before_rel_id and insert_before_rel_id != new_rel_id:
+            custom_orders = self.plugin.config.setdefault("custom_orders", {})
+            discovered = self.plugin.discover_all_addon_classes()
+            discovered.sort(key=lambda x: (
+                999999 if x["rel_id"].endswith("99_module_studio.py") else custom_orders.get(x["rel_id"], x["default_order"]),
+                x["default_order"],
+                x["rel_id"]
+            ))
+            ordered_ids = [d["rel_id"] for d in discovered if not d["rel_id"].endswith("99_module_studio.py")]
+            if new_rel_id in ordered_ids:
+                ordered_ids.remove(new_rel_id)
+            if insert_before_rel_id in ordered_ids:
+                ins_idx = ordered_ids.index(insert_before_rel_id)
+                ordered_ids.insert(ins_idx, new_rel_id)
+            else:
+                ordered_ids.append(new_rel_id)
+            for idx, r_id in enumerate(ordered_ids):
+                custom_orders[r_id] = (idx + 1) * 10
+            self.plugin.save_config()
+
+        self._populate_tree(select_rel_id=new_rel_id)
+        self.plugin.refresh_navigation_ui()
+        self.plugin.load_all_addons()
+
+    def _on_tree_item_double_clicked(self, item, column):
+        if not item:
+            return
+        if item.parent() is None:
+            folder_name = item.data(0, Qt.UserRole)
+            if folder_name:
+                self.plugin.prompt_rename_category_folder(folder_name)
+                self._populate_tree()
+
+    def _on_tree_context_menu(self, pos):
+        item = self.tree.itemAt(pos)
+        menu = QMenu(self.tree)
+
+        if item is None:
+            act_new = menu.addAction(tr("📁 新建分类文件夹...", "📁 New Category Folder..."))
+            act_new.triggered.connect(self._create_category_folder)
+            act_imp = menu.addAction(tr("📥 导入外部 .py 模块至根目录...", "📥 Import .py to Root..."))
+            act_imp.triggered.connect(lambda: self._import_external_py_to_folder(""))
+            menu.addSeparator()
+            act_open = menu.addAction(tr("📂 打开 addons 目录", "📂 Open addons/ Directory"))
+            act_open.triggered.connect(lambda: open_in_system_explorer(self.plugin.addons_dir))
+            menu.exec_(self.tree.viewport().mapToGlobal(pos))
+            return
+
+        if item.parent() is None:
+            folder_name = item.data(0, Qt.UserRole) or ""
+            folder_abs = os.path.join(self.plugin.addons_dir, folder_name) if folder_name else self.plugin.addons_dir
+
+            act_imp = menu.addAction(tr("📥 导入外部 .py 模块至此分类...", "📥 Import .py into Category..."))
+            act_imp.triggered.connect(lambda: self._import_external_py_to_folder(folder_name))
+
+            act_new = menu.addAction(tr("📁 新建分类文件夹...", "📁 New Category Folder..."))
+            act_new.triggered.connect(self._create_category_folder)
+
+            if folder_name:
+                menu.addSeparator()
+                act_ren = menu.addAction(tr("✏️ 重命名分类文件夹...", "✏️ Rename Category Folder..."))
+                act_ren.triggered.connect(lambda: (self.plugin.prompt_rename_category_folder(folder_name), self._populate_tree()))
+
+                act_del = menu.addAction(tr("🗑️ 删除分类文件夹 (保留模块文件)...", "🗑️ Delete Category (Keep Module Files)..."))
+                act_del.triggered.connect(lambda: (self.plugin.prompt_delete_category_folder(folder_name), self._populate_tree()))
+
+            menu.addSeparator()
+            act_open = menu.addAction(tr("📂 在文件管理器中打开", "📂 Open in System Explorer"))
+            act_open.triggered.connect(lambda: open_in_system_explorer(folder_abs))
+            menu.exec_(self.tree.viewport().mapToGlobal(pos))
+            return
+
+        rel_id = item.data(0, Qt.UserRole)
+        if not rel_id:
+            return
+        self.tree.setCurrentItem(item)
+        pinned_list = self.plugin.config.setdefault("pinned_modules", [])
+        is_pinned = rel_id in pinned_list
+
+        act_pin = menu.addAction(
+            tr("📌 取消全局常驻" if is_pinned else "📌 设为全局常驻",
+               "📌 Unpin from Global" if is_pinned else "📌 Pin Globally")
+        )
+        act_pin.triggered.connect(self._toggle_pin_selected)
+
+        move_menu = menu.addMenu(tr("📁 移动至其他分类", "📁 Move to Category"))
+        for folder in [""] + self.plugin.get_all_subfolders(include_empty=True):
+            disp = format_folder_display(folder, self.plugin.config)
+            act_f = move_menu.addAction(disp)
+
+            def _do_move(checked=False, f_name=folder):
+                self.handle_tree_module_drop(rel_id, f_name)
+
+            act_f.triggered.connect(_do_move)
+
+        menu.addSeparator()
+        act_up = menu.addAction(tr("⬆️ 上移", "⬆️ Move Up"))
+        act_up.triggered.connect(lambda: self._move_selected(-1))
+        act_down = menu.addAction(tr("⬇️ 下移", "⬇️ Move Down"))
+        act_down.triggered.connect(lambda: self._move_selected(1))
+
+        menu.addSeparator()
+        abs_file = os.path.join(self.plugin.addons_dir, rel_id)
+        act_loc = menu.addAction(tr("📂 在文件管理器中定位文件", "📂 Reveal in System Explorer"))
+        act_loc.triggered.connect(lambda: open_in_system_explorer(abs_file, select_file=True))
+
+        if not rel_id.endswith("99_module_studio.py"):
+            menu.addSeparator()
+            act_del_mod = menu.addAction(tr("🗑️ 从磁盘删除该模块 (.py)...", "🗑️ Delete Module (.py) from Disk..."))
+            act_del_mod.triggered.connect(lambda: self._delete_module_from_disk(rel_id))
+
+        menu.exec_(self.tree.viewport().mapToGlobal(pos))
+
+    def _import_external_py_to_folder(self, target_folder):
+        files, _ = QFileDialog.getOpenFileNames(
+            self,
+            tr("选择要导入的 .py 模块文件", "Select .py Module Files to Import"),
+            "",
+            "Python Addon Files (*.py)"
+        )
+        if files:
+            nav_id = f"cat:{target_folder}" if target_folder else "cat:__root__"
+            self.plugin.handle_external_py_dropped(files, nav_id)
+            self._populate_tree()
+
+    def _delete_module_from_disk(self, rel_id):
+        if self.plugin.prompt_delete_module_file(rel_id, parent=self):
+            self._populate_tree()
 
     def _set_all_checked(self, checked):
         state = Qt.Checked if checked else Qt.Unchecked
         root = self.tree.invisibleRootItem()
+        self.tree.blockSignals(True)
         for i in range(root.childCount()):
             cat_node = root.child(i)
             for j in range(cat_node.childCount()):
                 cat_node.child(j).setCheckState(0, state)
+        self.tree.blockSignals(False)
+        self._sync_tree_state_to_config()
 
     def _toggle_pin_selected(self):
         item = self.tree.currentItem()
         if not item or not item.parent():
-            QMessageBox.information(self, tr("提示", "Info"),
-                                    tr("请先在列表中点击选中一个具体的模块（不要选文件夹标题行）！",
-                                       "Please select a module row first!"))
+            QMessageBox.information(
+                self,
+                tr("提示", "Information"),
+                tr("请先在列表中选择一个具体的模块项。", "Please select a module item first.")
+            )
             return
         rel_id = item.data(0, Qt.UserRole)
         pinned_list = self.plugin.config.setdefault("pinned_modules", [])
         if rel_id in pinned_list:
             pinned_list.remove(rel_id)
-            item.setText(1, tr("普通", "Normal"))
+            item.setText(1, tr("常规", "Normal"))
         else:
             pinned_list.append(rel_id)
             item.setText(1, tr("📌 全局常驻", "📌 Pinned"))
         self.plugin.save_config()
+        self.plugin.refresh_navigation_ui()
+        self.plugin.load_all_addons()
 
     def _move_selected(self, direction):
         item = self.tree.currentItem()
@@ -307,6 +707,7 @@ class ModuleManagerDialog(QDialog):
         new_idx = idx + direction
         if new_idx < 0 or new_idx >= parent.childCount():
             return
+        self.tree.blockSignals(True)
         taken = parent.takeChild(idx)
         parent.insertChild(new_idx, taken)
         self.tree.setCurrentItem(taken)
@@ -314,135 +715,38 @@ class ModuleManagerDialog(QDialog):
         for i in range(parent.childCount()):
             ch = parent.child(i)
             ch.setText(3, str((i + 1) * 10))
+        self.tree.blockSignals(False)
+
+        self._sync_tree_state_to_config()
+        self.plugin.load_all_addons()
 
     def _create_category_folder(self):
-        name, ok = QInputDialog.getText(
-            self,
-            tr("📁 新建分类文件夹", "📁 New Category Folder"),
-            tr("请输入新分类文件夹名称（例如：05_三调核查专项）：\n新建后会自动出现在左侧书签栏和顶栏下拉框中！",
-               "Enter new folder name:")
-        )
-        if ok and name.strip():
-            clean_name = name.strip().replace("/", "_").replace("\\", "_")
-            target_dir = os.path.join(self.plugin.addons_dir, clean_name)
-            os.makedirs(target_dir, exist_ok=True)
+        folder_name = self.plugin.prompt_create_category_folder(parent=self)
+        if folder_name:
             self._populate_tree()
-            self.plugin.refresh_navigation_ui()
 
     def _move_to_subfolder(self):
         item = self.tree.currentItem()
         if not item or not item.parent():
-            QMessageBox.information(self, tr("提示", "Info"),
-                                    tr("请先在列表中点击选中一个具体的模块！", "Please select a module item first!"))
+            QMessageBox.information(
+                self,
+                tr("提示", "Information"),
+                tr("请先在列表中选择一个具体的模块项。", "Please select a module item first.")
+            )
             return
 
         rel_id = item.data(0, Qt.UserRole)
-        if rel_id.endswith("99_module_studio.py"):
-            QMessageBox.warning(self, tr("提示", "Notice"),
-                                tr("99_module_studio 模块工坊建议保留在根目录。", "Keep Module Studio in root."))
-            return
-
-        root_opt = tr("📦 [移回 addons 根目录]", "📦 [Move to addons/ Root]")
-        existing_folders = [root_opt]
-        for folder in self.plugin.get_all_subfolders(include_empty=True):
-            if folder not in existing_folders:
-                existing_folders.append(folder)
-
-        folder_name, ok = QInputDialog.getItem(
-            self,
-            tr("📁 归入分类文件夹", "📁 Move to Category Folder"),
-            tr("请选择目标分类文件夹（也可以直接打字输入新文件夹名）：",
-               "Select target category folder or type a new folder name:"),
-            existing_folders,
-            1 if len(existing_folders) > 1 else 0,
-            True
-        )
-        if not ok:
-            return
-
-        folder_name = folder_name.strip()
-        if folder_name == root_opt:
-            folder_name = ""
-
-        old_abs = os.path.join(self.plugin.addons_dir, rel_id)
-        fname = os.path.basename(rel_id)
-
-        if folder_name:
-            folder_name = folder_name.replace("/", "_").replace("\\", "_")
-            target_dir = os.path.join(self.plugin.addons_dir, folder_name)
-            os.makedirs(target_dir, exist_ok=True)
-            new_abs = os.path.join(target_dir, fname)
-            new_rel_id = f"{folder_name}/{fname}"
-        else:
-            new_abs = os.path.join(self.plugin.addons_dir, fname)
-            new_rel_id = fname
-
-        if os.path.abspath(old_abs) == os.path.abspath(new_abs):
-            return
-
-        try:
-            shutil.move(old_abs, new_abs)
-            pinned = self.plugin.config.get("pinned_modules", [])
-            if rel_id in pinned:
-                pinned.remove(rel_id)
-                pinned.append(new_rel_id)
-            for ws_cfg in self.plugin.config.get("workspaces", {}).values():
-                dis = ws_cfg.get("disabled", [])
-                if rel_id in dis:
-                    dis.remove(rel_id)
-                    dis.append(new_rel_id)
-            self.plugin.save_config()
+        if self.plugin.prompt_move_module_to_folder(rel_id, parent=self):
             self._populate_tree()
-            self.plugin.refresh_navigation_ui()
-            self.plugin.load_all_addons()
-        except Exception as e:
-            QMessageBox.critical(self, tr("移动失败", "Move Failed"), str(e))
-
-    def _create_workspace(self):
-        self._save_current_tree_to_ws(self.combo_ws.currentText())
-        name, ok = QInputDialog.getText(
-            self,
-            tr("➕ 新建工作区方案", "➕ New Workspace Preset"),
-            tr("请输入新任务工作区名称（例如：🛩️ 航拍去黑边模式）：",
-               "Enter workspace preset name:")
-        )
-        if ok and name.strip():
-            ws_name = name.strip()
-            self.plugin.config.setdefault("workspaces", {})[ws_name] = {"disabled": []}
-            self.plugin.config["active_workspace"] = ws_name
-            self.plugin.config["active_nav"] = f"ws:{ws_name}"
-            self.plugin.save_config()
-            self._refresh_ws_combo()
-            self._populate_tree()
-            self.plugin.refresh_navigation_ui()
-
-    def _delete_workspace(self):
-        ws_name = self.combo_ws.currentText()
-        ws_dict = self.plugin.config.get("workspaces", {})
-        if len(ws_dict) <= 1:
-            QMessageBox.warning(self, tr("提示", "Notice"),
-                                tr("至少需要保留一个工作区方案！", "At least one workspace preset must remain!"))
-            return
-        ws_dict.pop(ws_name, None)
-        first_ws = next(iter(ws_dict.keys()))
-        self.plugin.config["active_workspace"] = first_ws
-        self.plugin.config["active_nav"] = f"ws:{first_ws}"
-        self.plugin.save_config()
-        self._refresh_ws_combo()
-        self._populate_tree()
-        self.plugin.refresh_navigation_ui()
 
     def _save_and_apply(self):
-        ws_name = self.combo_ws.currentText()
-        self._save_current_tree_to_ws(ws_name)
-        self.plugin.config["active_workspace"] = ws_name
-        self.plugin.config["active_nav"] = f"ws:{ws_name}"
-        self.plugin.save_config()
+        self._sync_tree_state_to_config()
         self.plugin.refresh_navigation_ui()
         self.plugin.load_all_addons()
         self.accept()
 
 class ProToolboxPlugin:
+    """Pro Toolbox 主插件类"""
     def __init__(self, iface):
         self.iface = iface
         self.plugin_dir = os.path.dirname(__file__)
@@ -451,6 +755,7 @@ class ProToolboxPlugin:
         self.dock_widget = None
         self.action = None
         self.loaded_addons = []
+        self.loaded_rel_ids = []
         self.tabs = None
         self.sidebar_frame = None
         self.sidebar_list = None
@@ -466,7 +771,6 @@ class ProToolboxPlugin:
         self.config = self.load_config()
 
     def _ensure_default_subfolders(self):
-        # Auto-create the 4 standard category folders so users don't have to
         if not os.path.exists(self.addons_dir):
             os.makedirs(self.addons_dir)
         for folder in DEFAULT_CATEGORY_FOLDERS:
@@ -474,8 +778,8 @@ class ProToolboxPlugin:
             if not os.path.exists(p):
                 try:
                     os.makedirs(p, exist_ok=True)
-                except Exception as exc:  # nosec B110
-                    log_ignored("main.py:476", exc)
+                except Exception as exc:
+                    log_ignored("main.py:_ensure_default_subfolders", exc)
 
     def get_all_subfolders(self, include_empty=True):
         folders = []
@@ -486,27 +790,26 @@ class ProToolboxPlugin:
                     if include_empty:
                         folders.append(name)
                     else:
-                        has_py = any(f.endswith(".py") and not f.startswith("_") for f in os.listdir(full_p))
+                        has_py = any(
+                            f.endswith(".py") and not f.startswith("_")
+                            for f in os.listdir(full_p)
+                        )
                         if has_py:
                             folders.append(name)
         return folders
 
-    # ------------------------------------------------------------------
-    # Config persistence (auto-repair corrupted or emptied legacy JSON config)
-    # ------------------------------------------------------------------
     def load_config(self):
         default_workspaces = {
-            "🌟 全部模块 (All)": {"disabled": []},
-            "🛠️ 通用精简模式 (Core)": {
-                "disabled": ["04_topology_auditor.py", "05_word_reporter.py", "06_table_to_map.py"]
-            }
+            "🌟 全部模块 (All)": {"disabled": []}
         }
         cfg = {
             "active_workspace": "🌟 全部模块 (All)",
-            "active_nav": "ws:🌟 全部模块 (All)",
+            "active_nav": "all",
             "show_left_sidebar": True,
             "pinned_modules": ["01_auto_save.py", "99_module_studio.py"],
+            "disabled_modules": [],
             "custom_orders": {},
+            "folder_aliases": {},
             "workspaces": default_workspaces
         }
         if os.path.exists(self.config_path):
@@ -515,20 +818,16 @@ class ProToolboxPlugin:
                     data = json.load(f)
                 if isinstance(data, dict):
                     cfg.update(data)
-            except Exception as exc:  # nosec B110
-                log_ignored("main.py:517", exc)
+            except Exception as exc:
+                log_ignored("main.py:load_config", exc)
 
-        # Hard check: if workspaces was emptied in an old config, restore defaults and write back at once
-        if not isinstance(cfg.get("workspaces"), dict) or len(cfg["workspaces"]) == 0:
-            cfg["workspaces"] = default_workspaces
-        if "🌟 全部模块 (All)" not in cfg["workspaces"]:
-            cfg["workspaces"]["🌟 全部模块 (All)"] = {"disabled": []}
-
-        if cfg.get("active_workspace") not in cfg["workspaces"]:
-            cfg["active_workspace"] = "🌟 全部模块 (All)"
-
-        if not cfg.get("active_nav"):
-            cfg["active_nav"] = f"ws:{cfg['active_workspace']}"
+        active_nav = cfg.get("active_nav", "all")
+        if active_nav.startswith("ws:"):
+            cfg["active_nav"] = "all"
+        if not isinstance(cfg.get("disabled_modules"), list):
+            cfg["disabled_modules"] = []
+        if not isinstance(cfg.get("folder_aliases"), dict):
+            cfg["folder_aliases"] = {}
 
         self.config = cfg
         self.save_config()
@@ -543,11 +842,11 @@ class ProToolboxPlugin:
         except Exception as e:
             print(f"[ProToolbox] Failed to save config: {e}")
 
-    # ------------------------------------------------------------------
-    # QGIS entry points
-    # ------------------------------------------------------------------
     def initGui(self):
-        self.action = QAction(tr("🛠️ Pro Toolbox 生产提效工具箱", "🛠️ Pro Toolbox"), self.iface.mainWindow())
+        self.action = QAction(
+            tr("🛠️ Pro Toolbox 生产提效工具箱", "🛠️ Pro Toolbox"),
+            self.iface.mainWindow()
+        )
         self.action.setIcon(self._plugin_icon())
         self.action.triggered.connect(self.toggle_window)
         self.iface.addPluginToMenu("Pro Toolbox", self.action)
@@ -563,11 +862,7 @@ class ProToolboxPlugin:
             self.dock_widget.deleteLater()
             self.dock_widget = None
 
-    # ------------------------------------------------------------------
-    # Helpers
-    # ------------------------------------------------------------------
     def _plugin_icon(self):
-        """Return the plugin's own icon for the toolbar action and dock window."""
         icon_path = os.path.join(self.plugin_dir, "icon.png")
         return QIcon(icon_path) if os.path.exists(icon_path) else QIcon()
 
@@ -575,7 +870,47 @@ class ProToolboxPlugin:
         return tr("Pro Toolbox 生产提效工具箱", "Pro Toolbox")
 
     def _status_text(self):
-        return tr(f"当前显示: {len(self.loaded_addons)} 个模块", f"Showing: {len(self.loaded_addons)}")
+        return tr(
+            f"当前显示: {len(self.loaded_addons)} 个模块",
+            f"Showing: {len(self.loaded_addons)}"
+        )
+
+    def get_tab_rel_id(self, tab_idx):
+        if 0 <= tab_idx < len(self.loaded_rel_ids):
+            return self.loaded_rel_ids[tab_idx]
+        return None
+
+    def on_main_tab_reordered(self, from_idx, to_idx):
+        """同步主界面标签页拖拽后的排列顺序并持久化保存"""
+        if (
+            0 <= from_idx < len(self.loaded_rel_ids)
+            and 0 <= to_idx < len(self.loaded_rel_ids)
+            and from_idx != to_idx
+        ):
+            rel_item = self.loaded_rel_ids.pop(from_idx)
+            self.loaded_rel_ids.insert(to_idx, rel_item)
+
+            addon_item = self.loaded_addons.pop(from_idx)
+            self.loaded_addons.insert(to_idx, addon_item)
+
+            custom_orders = self.config.setdefault("custom_orders", {})
+            discovered = self.discover_all_addon_classes()
+            discovered.sort(key=lambda x: (
+                999999 if x["rel_id"].endswith("99_module_studio.py") else custom_orders.get(x["rel_id"], x["default_order"]),
+                x["default_order"],
+                x["rel_id"]
+            ))
+            all_ordered_ids = [d["rel_id"] for d in discovered]
+
+            visible_set = set(self.loaded_rel_ids)
+            vis_iter = iter(self.loaded_rel_ids)
+            merged_ids = [next(vis_iter) if r_id in visible_set else r_id for r_id in all_ordered_ids]
+
+            for rank, r_id in enumerate(merged_ids):
+                if not r_id.endswith("99_module_studio.py"):
+                    custom_orders[r_id] = (rank + 1) * 10
+
+            self.save_config()
 
     def apply_language(self):
         if self.action:
@@ -585,17 +920,19 @@ class ProToolboxPlugin:
         if self.lbl_status:
             self.lbl_status.setText(self._status_text())
         if self.lbl_nav:
-            self.lbl_nav.setText(tr("🗂️ 当前功能区:", "🗂️ View:"))
+            self.lbl_nav.setText(tr("🧭 当前视图:", "🧭 View:"))
         if self.btn_manage:
             self.btn_manage.setText(tr("⚙️ 模块与分类管理", "⚙️ Module Manager"))
         if self.btn_sidebar:
             shown = self.config.get("show_left_sidebar", True)
-            self.btn_sidebar.setText(tr("◀ 收起左侧书签" if shown else "🔖 展开左侧书签",
-                                        "◀ Hide Bookmarks" if shown else "🔖 Show Bookmarks"))
+            self.btn_sidebar.setText(
+                tr("◀ 收起左侧书签" if shown else "▶ 展开左侧书签",
+                   "◀ Hide Bookmarks" if shown else "▶ Show Bookmarks")
+            )
         if self.btn_reload:
-            self.btn_reload.setText(tr("🔄 重新扫描加载模块", "🔄 Rescan & Reload"))
+            self.btn_reload.setText(tr("🔄 重新扫描加载", "🔄 Rescan & Reload"))
         if self.btn_quick_folder:
-            self.btn_quick_folder.setText(tr("⚙️ 整理归类模块", "⚙️ Organize Modules"))
+            self.btn_quick_folder.setText(tr("➕ 新建分类文件夹", "➕ New Folder"))
         self.refresh_navigation_ui()
 
     def on_language_changed(self, index):
@@ -606,13 +943,11 @@ class ProToolboxPlugin:
         self.load_all_addons()
         self.iface.messageBar().pushMessage(
             tr("语言已切换", "Language switched"),
-            tr("中文界面（全部模块已重新加载）", "English interface (all modules reloaded)"),
-            level=Qgis.Success, duration=3
+            tr("已切换为中文界面", "Switched to English interface"),
+            level=Qgis.Success,
+            duration=3
         )
 
-    # ------------------------------------------------------------------
-    # Window & Dual-Row Toolbar + Collapsible Left Bookmark Panel
-    # ------------------------------------------------------------------
     def toggle_window(self):
         if not self.dock_widget:
             self.build_ui()
@@ -633,7 +968,10 @@ class ProToolboxPlugin:
         def on_floating_changed(is_floating):
             if is_floating:
                 self.dock_widget.setWindowFlags(
-                    Qt.Window | Qt.WindowMinimizeButtonHint | Qt.WindowMaximizeButtonHint | Qt.WindowCloseButtonHint
+                    Qt.Window
+                    | Qt.WindowMinimizeButtonHint
+                    | Qt.WindowMaximizeButtonHint
+                    | Qt.WindowCloseButtonHint
                 )
                 self.dock_widget.show()
             else:
@@ -647,11 +985,10 @@ class ProToolboxPlugin:
         main_layout.setContentsMargins(6, 6, 6, 6)
         main_layout.setSpacing(5)
 
-        # ==================== Row 1: rescan & reload + module manager + language switch + status ====================
         row1_bar = QHBoxLayout()
         row1_bar.setSpacing(6)
 
-        self.btn_reload = QPushButton(tr("🔄 重新扫描加载模块", "🔄 Rescan & Reload"))
+        self.btn_reload = QPushButton(tr("🔄 重新扫描加载", "🔄 Rescan & Reload"))
         self.btn_reload.setStyleSheet("padding: 4px 10px; font-weight: bold;")
         self.btn_reload.clicked.connect(self.rescan_all)
 
@@ -675,17 +1012,18 @@ class ProToolboxPlugin:
         row1_bar.addWidget(self.lang_combo)
         main_layout.addLayout(row1_bar)
 
-        # ==================== Row 2: collapse/expand left bookmarks + active view combo ====================
         row2_bar = QHBoxLayout()
         row2_bar.setSpacing(6)
 
         shown = self.config.get("show_left_sidebar", True)
-        self.btn_sidebar = QPushButton(tr("◀ 收起左侧书签" if shown else "🔖 展开左侧书签",
-                                          "◀ Hide Bookmarks" if shown else "🔖 Show Bookmarks"))
+        self.btn_sidebar = QPushButton(
+            tr("◀ 收起左侧书签" if shown else "▶ 展开左侧书签",
+               "◀ Hide Bookmarks" if shown else "▶ Show Bookmarks")
+        )
         self.btn_sidebar.setStyleSheet("padding: 4px 10px; font-weight: bold; color: #2E7D32;")
         self.btn_sidebar.clicked.connect(self.toggle_left_sidebar)
 
-        self.lbl_nav = QLabel(tr("🗂️ 当前功能区:", "🗂️ View:"))
+        self.lbl_nav = QLabel(tr("🧭 当前视图:", "🧭 View:"))
         self.lbl_nav.setStyleSheet("font-weight: bold; color: #333;")
 
         self.ws_combo = QComboBox()
@@ -698,14 +1036,12 @@ class ProToolboxPlugin:
         row2_bar.addWidget(self.ws_combo, 1)
         main_layout.addLayout(row2_bar)
 
-        # ==================== Body: fully collapsible left bookmark panel + right module tabs ====================
         body_layout = QHBoxLayout()
         body_layout.setContentsMargins(0, 0, 0, 0)
         body_layout.setSpacing(6)
 
-        # Left bookmark container (wrapped in QFrame, collapsing hides it fully with no blank gap!)
         self.sidebar_frame = QFrame()
-        self.sidebar_frame.setFixedWidth(168)
+        self.sidebar_frame.setFixedWidth(182)
         self.sidebar_frame.setStyleSheet(
             "QFrame { background: #F8FAFC; border: 1px solid #CBD5E1; border-radius: 5px; }"
         )
@@ -713,11 +1049,11 @@ class ProToolboxPlugin:
         sb_layout.setContentsMargins(4, 6, 4, 6)
         sb_layout.setSpacing(4)
 
-        sb_title = QLabel(tr("🔖 功能区与分类书签", "🔖 Workspaces & Folders"))
+        sb_title = QLabel(tr("📑 分类书签", "📑 Category Bookmarks"))
         sb_title.setStyleSheet("font-weight: bold; color: #1E293B; font-size: 12px; border: none; padding: 2px 4px;")
         sb_layout.addWidget(sb_title)
 
-        self.sidebar_list = QListWidget()
+        self.sidebar_list = DropSidebarList(self)
         self.sidebar_list.setStyleSheet(
             "QListWidget { background: transparent; border: none; font-size: 12px; }"
             "QListWidget::item { padding: 7px 6px; border-radius: 4px; margin-bottom: 2px; color: #334155; }"
@@ -727,18 +1063,20 @@ class ProToolboxPlugin:
         self.sidebar_list.currentRowChanged.connect(self.on_sidebar_row_changed)
         sb_layout.addWidget(self.sidebar_list, 1)
 
-        self.btn_quick_folder = QPushButton(tr("⚙️ 整理归类模块", "⚙️ Organize Modules"))
+        self.btn_quick_folder = QPushButton(tr("➕ 新建分类文件夹", "➕ New Folder"))
         self.btn_quick_folder.setStyleSheet(
             "QPushButton { background: #E2E8F0; color: #1E293B; font-weight: bold; padding: 5px; border-radius: 4px; border: none; }"
             "QPushButton:hover { background: #CBD5E1; }"
         )
-        self.btn_quick_folder.clicked.connect(self.open_module_manager)
+        self.btn_quick_folder.clicked.connect(lambda: self.prompt_create_category_folder())
         sb_layout.addWidget(self.btn_quick_folder)
 
         self.sidebar_frame.setVisible(shown)
 
-        # Module tabs on the right
         self.tabs = QTabWidget()
+        self.custom_tab_bar = DraggableTabBar(self, self.tabs)
+        self.tabs.setTabBar(self.custom_tab_bar)
+        self.tabs.setMovable(True)
         self.tabs.setTabPosition(QTabWidget.North)
         self.tabs.setUsesScrollButtons(True)
 
@@ -747,10 +1085,486 @@ class ProToolboxPlugin:
         main_layout.addLayout(body_layout, 1)
 
         self.dock_widget.setWidget(main_container)
-        self.dock_widget.resize(650 if shown else 480, 680)
+        self.dock_widget.resize(680 if shown else 490, 680)
 
         self.refresh_navigation_ui()
         self.load_all_addons()
+
+    def move_module_file(self, rel_id, target_folder):
+        """移动模块文件至指定分类目录，并同步更新配置中的路径引用"""
+        if rel_id.endswith("99_module_studio.py") and target_folder != "":
+            QMessageBox.information(
+                self.dock_widget,
+                tr("提示", "Notice"),
+                tr("99_module_studio 模块工坊需保留在根目录。", "99_module_studio must remain in the root directory.")
+            )
+            return None
+
+        old_abs = os.path.join(self.addons_dir, rel_id)
+        if not os.path.exists(old_abs):
+            return None
+
+        fname = os.path.basename(rel_id)
+        if target_folder:
+            target_dir = os.path.join(self.addons_dir, target_folder)
+            os.makedirs(target_dir, exist_ok=True)
+            new_abs = os.path.join(target_dir, fname)
+            new_rel_id = f"{target_folder}/{fname}"
+        else:
+            new_abs = os.path.join(self.addons_dir, fname)
+            new_rel_id = fname
+
+        if os.path.abspath(old_abs) == os.path.abspath(new_abs):
+            return new_rel_id
+
+        try:
+            shutil.move(old_abs, new_abs)
+            pinned = self.config.get("pinned_modules", [])
+            if rel_id in pinned:
+                pinned.remove(rel_id)
+                if new_rel_id not in pinned:
+                    pinned.append(new_rel_id)
+            disabled = self.config.get("disabled_modules", [])
+            if rel_id in disabled:
+                disabled.remove(rel_id)
+                if new_rel_id not in disabled:
+                    disabled.append(new_rel_id)
+            orders = self.config.get("custom_orders", {})
+            if rel_id in orders:
+                orders[new_rel_id] = orders.pop(rel_id)
+
+            self.save_config()
+            return new_rel_id
+        except Exception as e:
+            QMessageBox.critical(
+                self.dock_widget,
+                tr("移动模块失败", "Failed to Move Module"),
+                str(e)
+            )
+            return None
+
+    def prompt_delete_module_file(self, rel_id, parent=None):
+        """确认并从磁盘删除指定的模块 .py 文件"""
+        parent_widget = parent or self.dock_widget
+        if rel_id.endswith("99_module_studio.py"):
+            QMessageBox.information(
+                parent_widget,
+                tr("提示", "Notice"),
+                tr("99_module_studio 为系统组件，不可删除。", "99_module_studio is a built-in component and cannot be deleted.")
+            )
+            return False
+
+        abs_path = os.path.join(self.addons_dir, rel_id)
+        if not os.path.exists(abs_path):
+            return False
+
+        reply = QMessageBox.question(
+            parent_widget,
+            tr("确认删除模块", "Confirm Delete Module"),
+            tr(
+                f"确定要从磁盘删除模块文件 [{rel_id}] 吗？\n（若仅需隐藏模块，可在管理窗口中取消勾选）",
+                f"Are you sure you want to delete [{rel_id}] from disk?\n(To hide it temporarily, uncheck it in Module Manager)"
+            ),
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No
+        )
+        if reply != QMessageBox.Yes:
+            return False
+
+        try:
+            self.unload_all_addons()
+            os.remove(abs_path)
+            pinned = self.config.get("pinned_modules", [])
+            if rel_id in pinned:
+                pinned.remove(rel_id)
+            disabled = self.config.get("disabled_modules", [])
+            if rel_id in disabled:
+                disabled.remove(rel_id)
+            self.config.get("custom_orders", {}).pop(rel_id, None)
+            self.save_config()
+            self.refresh_navigation_ui()
+            self.load_all_addons()
+            return True
+        except Exception as e:
+            QMessageBox.critical(parent_widget, tr("删除失败", "Delete Failed"), str(e))
+            self.load_all_addons()
+            return False
+
+    def handle_module_dropped_to_nav(self, rel_id, nav_id):
+        if nav_id == "pin:only":
+            pinned = self.config.setdefault("pinned_modules", [])
+            if rel_id not in pinned:
+                pinned.append(rel_id)
+                self.save_config()
+                self.refresh_navigation_ui()
+                self.load_all_addons()
+                self.iface.messageBar().pushMessage(
+                    tr("全局常驻", "Global Pin"),
+                    tr(f"已将模块设为全局常驻: {os.path.basename(rel_id)}",
+                       f"Pinned module globally: {os.path.basename(rel_id)}"),
+                    level=Qgis.Info,
+                    duration=3
+                )
+            return
+
+        if nav_id.startswith("cat:"):
+            target_folder = nav_id[4:]
+            if target_folder == "__root__":
+                target_folder = ""
+            new_rel = self.move_module_file(rel_id, target_folder)
+            if new_rel:
+                disp = format_folder_display(target_folder, self.config)
+                self.config["active_nav"] = nav_id
+                self.save_config()
+                self.refresh_navigation_ui()
+                self.load_all_addons()
+                self.iface.messageBar().pushMessage(
+                    tr("分类已更新", "Category Updated"),
+                    tr(f"已移动模块: {os.path.basename(rel_id)} -> {disp}",
+                       f"Moved module: {os.path.basename(rel_id)} -> {disp}"),
+                    level=Qgis.Info,
+                    duration=3
+                )
+
+    def handle_external_py_dropped(self, py_files, nav_id):
+        target_folder = ""
+        if nav_id.startswith("cat:"):
+            cat = nav_id[4:]
+            target_folder = "" if cat == "__root__" else cat
+
+        target_dir = os.path.join(self.addons_dir, target_folder) if target_folder else self.addons_dir
+        os.makedirs(target_dir, exist_ok=True)
+
+        installed = []
+        for src_path in py_files:
+            fname = os.path.basename(src_path)
+            dst_path = os.path.join(target_dir, fname)
+            try:
+                if os.path.abspath(src_path) != os.path.abspath(dst_path):
+                    shutil.copy2(src_path, dst_path)
+                installed.append(fname)
+            except Exception as exc:
+                log_ignored("main.py:handle_external_py_dropped", exc)
+
+        if installed:
+            if nav_id.startswith("cat:"):
+                self.config["active_nav"] = nav_id
+                self.save_config()
+            self.refresh_navigation_ui()
+            self.load_all_addons()
+            disp = format_folder_display(target_folder, self.config)
+            self.iface.messageBar().pushMessage(
+                tr("模块已导入", "Module Imported"),
+                tr(f"已导入模块: {', '.join(installed)} -> {disp}",
+                   f"Imported: {', '.join(installed)} -> {disp}"),
+                level=Qgis.Success,
+                duration=3
+            )
+
+    def prompt_create_category_folder(self, parent=None):
+        parent_widget = parent or self.dock_widget
+        name, ok = QInputDialog.getText(
+            parent_widget,
+            tr("新建分类文件夹", "New Category Folder"),
+            tr("请输入分类名称（支持“中文名 | English Name”双语格式）：",
+               "Enter folder name (supports 'Chinese | English' bilingual format):")
+        )
+        if not ok or not name.strip():
+            return None
+
+        raw_input = name.strip()
+        if "|" in raw_input:
+            parts = [p.strip() for p in raw_input.split("|", 1)]
+            clean_folder = parts[0].replace("/", "_").replace("\\", "_")
+            self.config.setdefault("folder_aliases", {})[clean_folder] = {
+                "zh": parts[0],
+                "en": parts[1]
+            }
+        else:
+            clean_folder = raw_input.replace("/", "_").replace("\\", "_")
+
+        target_dir = os.path.join(self.addons_dir, clean_folder)
+        os.makedirs(target_dir, exist_ok=True)
+        self.config["active_nav"] = f"cat:{clean_folder}"
+        self.save_config()
+        self.refresh_navigation_ui()
+        self.load_all_addons()
+        return clean_folder
+
+    def prompt_rename_category_folder(self, old_folder):
+        if not old_folder:
+            return
+        cur_alias = self.config.get("folder_aliases", {}).get(old_folder)
+        if isinstance(cur_alias, dict):
+            default_text = f"{cur_alias.get('zh', old_folder)} | {cur_alias.get('en', old_folder)}"
+        elif old_folder in BUILTIN_FOLDER_I18N:
+            zh_n, en_n = BUILTIN_FOLDER_I18N[old_folder]
+            default_text = f"{zh_n} | {en_n}"
+        else:
+            default_text = old_folder
+
+        new_text, ok = QInputDialog.getText(
+            self.dock_widget,
+            tr("重命名分类文件夹", "Rename Category Folder"),
+            tr("请输入新名称（支持“中文名 | English Name”双语格式）：",
+               "Enter new name (supports 'Chinese | English' bilingual format):"),
+            text=default_text
+        )
+        if not ok or not new_text.strip():
+            return
+
+        raw_input = new_text.strip()
+        if "|" in raw_input:
+            parts = [p.strip() for p in raw_input.split("|", 1)]
+            new_folder = parts[0].replace("/", "_").replace("\\", "_")
+            alias_entry = {"zh": parts[0], "en": parts[1]}
+        else:
+            new_folder = raw_input.replace("/", "_").replace("\\", "_")
+            alias_entry = None
+
+        old_dir = os.path.join(self.addons_dir, old_folder)
+        new_dir = os.path.join(self.addons_dir, new_folder)
+
+        try:
+            if os.path.abspath(old_dir) != os.path.abspath(new_dir):
+                if os.path.exists(new_dir):
+                    QMessageBox.warning(
+                        self.dock_widget,
+                        tr("提示", "Notice"),
+                        tr("同名文件夹已存在。", "A folder with this name already exists.")
+                    )
+                    return
+                os.rename(old_dir, new_dir)
+
+                prefix = f"{old_folder}/"
+                new_prefix = f"{new_folder}/"
+                self.config["pinned_modules"] = [
+                    (new_prefix + x[len(prefix):] if x.startswith(prefix) else x)
+                    for x in self.config.get("pinned_modules", [])
+                ]
+                self.config["disabled_modules"] = [
+                    (new_prefix + x[len(prefix):] if x.startswith(prefix) else x)
+                    for x in self.config.get("disabled_modules", [])
+                ]
+                new_orders = {}
+                for k, v in self.config.get("custom_orders", {}).items():
+                    nk = new_prefix + k[len(prefix):] if k.startswith(prefix) else k
+                    new_orders[nk] = v
+                self.config["custom_orders"] = new_orders
+
+            aliases = self.config.setdefault("folder_aliases", {})
+            aliases.pop(old_folder, None)
+            if alias_entry:
+                aliases[new_folder] = alias_entry
+
+            if self.config.get("active_nav") == f"cat:{old_folder}":
+                self.config["active_nav"] = f"cat:{new_folder}"
+
+            self.save_config()
+            self.refresh_navigation_ui()
+            self.load_all_addons()
+        except Exception as e:
+            QMessageBox.critical(
+                self.dock_widget,
+                tr("重命名失败", "Rename Failed"),
+                str(e)
+            )
+
+    def prompt_delete_category_folder(self, folder_name):
+        if not folder_name:
+            return
+        folder_dir = os.path.join(self.addons_dir, folder_name)
+        if not os.path.exists(folder_dir):
+            return
+
+        py_files = [
+            f for f in os.listdir(folder_dir)
+            if f.endswith(".py") and not f.startswith("_")
+        ]
+        disp = format_folder_display(folder_name, self.config)
+        msg = tr(
+            f"确定删除分类文件夹 [{disp}] 吗？\n文件夹内的 {len(py_files)} 个 .py 模块文件不会被删除，将自动移回 addons 根目录。",
+            f"Delete category folder [{disp}]?\nAll {len(py_files)} .py module files inside will be kept and moved back to the addons/ root directory."
+        )
+        reply = QMessageBox.question(
+            self.dock_widget,
+            tr("确认删除分类", "Confirm Delete Category"),
+            msg,
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No
+        )
+        if reply != QMessageBox.Yes:
+            return
+
+        try:
+            for fname in py_files:
+                self.move_module_file(f"{folder_name}/{fname}", "")
+            shutil.rmtree(folder_dir, ignore_errors=True)
+            self.config.get("folder_aliases", {}).pop(folder_name, None)
+            self.config["active_nav"] = "all"
+            self.save_config()
+            self.refresh_navigation_ui()
+            self.load_all_addons()
+        except Exception as e:
+            QMessageBox.critical(
+                self.dock_widget,
+                tr("删除分类失败", "Failed to Delete Category"),
+                str(e)
+            )
+
+    def prompt_move_module_to_folder(self, rel_id, parent=None):
+        parent_widget = parent or self.dock_widget
+        root_opt = tr("📂 [移回 addons 根目录]", "📂 [Move to addons/ Root]")
+        existing_folders = [root_opt]
+        for folder in self.get_all_subfolders(include_empty=True):
+            if folder not in existing_folders:
+                existing_folders.append(folder)
+
+        folder_name, ok = QInputDialog.getItem(
+            parent_widget,
+            tr("移动至分类文件夹", "Move to Category Folder"),
+            tr("请选择目标分类文件夹（或直接输入新文件夹名称）：",
+               "Select target category folder (or type a new folder name):"),
+            existing_folders,
+            1 if len(existing_folders) > 1 else 0,
+            True
+        )
+        if not ok or not folder_name.strip():
+            return False
+
+        target = "" if folder_name.strip() == root_opt else folder_name.strip().replace("/", "_").replace("\\", "_")
+        new_rel = self.move_module_file(rel_id, target)
+        if new_rel:
+            self.refresh_navigation_ui()
+            self.load_all_addons()
+            return True
+        return False
+
+    def on_sidebar_item_double_clicked(self, item):
+        if not item:
+            return
+        nav_id = item.data(Qt.UserRole)
+        if nav_id and nav_id.startswith("cat:"):
+            folder = nav_id[4:]
+            if folder and folder != "__root__":
+                self.prompt_rename_category_folder(folder)
+
+    def on_sidebar_context_menu(self, pos):
+        item = self.sidebar_list.itemAt(pos)
+        menu = QMenu(self.sidebar_list)
+
+        act_new = menu.addAction(tr("➕ 新建分类文件夹...", "➕ New Category Folder..."))
+        act_new.triggered.connect(lambda: self.prompt_create_category_folder())
+
+        if item:
+            nav_id = item.data(Qt.UserRole)
+            if nav_id and nav_id.startswith("cat:"):
+                folder = nav_id[4:]
+                target_folder = "" if folder == "__root__" else folder
+                folder_abs = os.path.join(self.addons_dir, target_folder) if target_folder else self.addons_dir
+
+                menu.addSeparator()
+                assign_menu = menu.addMenu(tr("☑️ 勾选包含的模块", "☑️ Assign Modules"))
+                discovered = self.discover_all_addon_classes()
+                for info in discovered:
+                    rel_id = info["rel_id"]
+                    if rel_id.endswith("99_module_studio.py"):
+                        continue
+                    title_str = getattr(info["cls"], "title", info["cls"].__name__)
+                    act_mod = QAction(title_str, assign_menu)
+                    act_mod.setCheckable(True)
+                    is_in_this_cat = (info["category"] == target_folder)
+                    act_mod.setChecked(is_in_this_cat)
+
+                    def _on_toggle(checked, r_id=rel_id, t_folder=target_folder):
+                        dest = t_folder if checked else ""
+                        if self.move_module_file(r_id, dest):
+                            self.refresh_navigation_ui()
+                            self.load_all_addons()
+
+                    act_mod.triggered.connect(_on_toggle)
+                    assign_menu.addAction(act_mod)
+
+                act_imp = menu.addAction(tr("📥 导入外部 .py 模块至此分类...", "📥 Import .py into Category..."))
+
+                def _import_here(checked=False, n_id=nav_id):
+                    files, _ = QFileDialog.getOpenFileNames(
+                        self.dock_widget,
+                        tr("选择要导入的 .py 模块文件", "Select .py Module Files"),
+                        "",
+                        "Python Addon Files (*.py)"
+                    )
+                    if files:
+                        self.handle_external_py_dropped(files, n_id)
+
+                act_imp.triggered.connect(_import_here)
+
+                if target_folder:
+                    act_rename = menu.addAction(tr("✏️ 重命名分类...", "✏️ Rename Category..."))
+                    act_rename.triggered.connect(lambda: self.prompt_rename_category_folder(target_folder))
+
+                act_open = menu.addAction(tr("📂 在文件管理器中打开", "📂 Open in System Explorer"))
+                act_open.triggered.connect(lambda: open_in_system_explorer(folder_abs))
+
+                if target_folder:
+                    menu.addSeparator()
+                    act_del = menu.addAction(tr("🗑️ 删除分类 (保留模块文件)...", "🗑️ Delete Category (Keep Module Files)..."))
+                    act_del.triggered.connect(lambda: self.prompt_delete_category_folder(target_folder))
+            else:
+                menu.addSeparator()
+                act_open = menu.addAction(tr("📂 打开 addons 目录", "📂 Open addons/ Directory"))
+                act_open.triggered.connect(lambda: open_in_system_explorer(self.addons_dir))
+        else:
+            menu.addSeparator()
+            act_open = menu.addAction(tr("📂 打开 addons 目录", "📂 Open addons/ Directory"))
+            act_open.triggered.connect(lambda: open_in_system_explorer(self.addons_dir))
+
+        menu.exec_(self.sidebar_list.mapToGlobal(pos))
+
+    def show_module_tab_context_menu(self, rel_id, global_pos):
+        menu = QMenu(self.tabs)
+        pinned_list = self.config.setdefault("pinned_modules", [])
+        is_pinned = rel_id in pinned_list
+
+        act_pin = menu.addAction(
+            tr("📌 取消全局常驻" if is_pinned else "📌 设为全局常驻",
+               "📌 Unpin from Global" if is_pinned else "📌 Pin Globally")
+        )
+
+        def _toggle_pin():
+            if rel_id in pinned_list:
+                pinned_list.remove(rel_id)
+            else:
+                pinned_list.append(rel_id)
+            self.save_config()
+            self.refresh_navigation_ui()
+            self.load_all_addons()
+
+        act_pin.triggered.connect(_toggle_pin)
+
+        move_menu = menu.addMenu(tr("📁 移动至其他分类", "📁 Move to Category"))
+        for folder in [""] + self.get_all_subfolders(include_empty=True):
+            disp = format_folder_display(folder, self.config)
+            act_f = move_menu.addAction(disp)
+
+            def _do_move(checked=False, f_name=folder):
+                if self.move_module_file(rel_id, f_name):
+                    self.refresh_navigation_ui()
+                    self.load_all_addons()
+
+            act_f.triggered.connect(_do_move)
+
+        menu.addSeparator()
+        abs_file = os.path.join(self.addons_dir, rel_id)
+        act_locate = menu.addAction(tr("📂 在文件管理器中定位文件", "📂 Reveal in System Explorer"))
+        act_locate.triggered.connect(lambda: open_in_system_explorer(abs_file, select_file=True))
+
+        if not rel_id.endswith("99_module_studio.py"):
+            menu.addSeparator()
+            act_del = menu.addAction(tr("🗑️ 从磁盘删除该模块 (.py)...", "🗑️ Delete Module (.py) from Disk..."))
+            act_del.triggered.connect(lambda: self.prompt_delete_module_file(rel_id))
+
+        menu.exec_(global_pos)
 
     def refresh_navigation_ui(self):
         if self.ws_combo is None or self.sidebar_list is None:
@@ -761,48 +1575,55 @@ class ProToolboxPlugin:
         self.ws_combo.clear()
         self.sidebar_list.clear()
 
-        # Count modules per category folder
         discovered = self.discover_all_addon_classes()
+        disabled_set = set(self.config.get("disabled_modules", []))
+        enabled_discovered = [d for d in discovered if d["rel_id"] not in disabled_set]
+
         cat_counts = {}
-        for item in discovered:
+        for item in enabled_discovered:
             c = item["category"]
             cat_counts[c] = cat_counts.get(c, 0) + 1
 
         nav_entries = []
 
-        # 1) Workspace presets (e.g. all modules, core only)
-        ws_dict = self.config.get("workspaces", {})
-        if not ws_dict:
-            ws_dict = {"🌟 全部模块 (All)": {"disabled": []}}
-            self.config["workspaces"] = ws_dict
+        nav_entries.append((
+            "all",
+            tr(f"🌟 全部工具 ({len(enabled_discovered)})", f"🌟 All Tools ({len(enabled_discovered)})")
+        ))
 
-        for ws_name in ws_dict.keys():
-            nav_id = f"ws:{ws_name}"
-            label = ws_name if ws_name.startswith(("🌟", "🛠️", "🗂️", "🛩️", "🗺️")) else f"🗂️ {ws_name}"
-            nav_entries.append((nav_id, label))
+        pinned_set = set(self.config.get("pinned_modules", []))
+        pinned_cnt = sum(
+            1 for d in enabled_discovered
+            if d["rel_id"] in pinned_set or d["rel_id"].endswith("99_module_studio.py")
+        )
+        nav_entries.append((
+            "pin:only",
+            tr(f"📌 全局常驻 ({pinned_cnt})", f"📌 Pinned Core ({pinned_cnt})")
+        ))
 
-        # 2) Pinned core modules only
-        pinned_cnt = len(self.config.get("pinned_modules", []))
-        nav_entries.append(("pin:only", tr(f"📌 通用常驻模块 ({pinned_cnt})", f"📌 Pinned Core ({pinned_cnt})")))
-
-        # 3) All physical category subfolders (including the 4 auto-created ones, with module counts)
         for folder in self.get_all_subfolders(include_empty=True):
             cnt = cat_counts.get(folder, 0)
             nav_id = f"cat:{folder}"
-            nav_entries.append((nav_id, f"📂 {folder} ({cnt})"))
+            disp_name = format_folder_display(folder, self.config)
+            nav_entries.append((nav_id, f"📁 {disp_name} ({cnt})"))
 
-        # 4) Uncategorized modules in root
         root_cnt = cat_counts.get("", 0)
-        nav_entries.append(("cat:__root__", tr(f"📦 根目录未归类 ({root_cnt})", f"📦 Root Uncategorized ({root_cnt})")))
+        nav_entries.append((
+            "cat:__root__",
+            tr(f"📂 根目录未归类 ({root_cnt})", f"📂 Root Uncategorized ({root_cnt})")
+        ))
 
-        active_nav = self.config.get("active_nav", "ws:🌟 全部模块 (All)")
+        active_nav = self.config.get("active_nav", "all")
         selected_idx = 0
 
         for idx, (nav_id, label) in enumerate(nav_entries):
             self.ws_combo.addItem(label, nav_id)
             item = QListWidgetItem(label)
             item.setData(Qt.UserRole, nav_id)
-            item.setToolTip(label)
+            item.setToolTip(tr(
+                f"{label}\n支持拖入模块归类，或右键打开管理菜单",
+                f"{label}\nDrop module tabs here to categorize, or right-click for options"
+            ))
             self.sidebar_list.addItem(item)
             if nav_id == active_nav:
                 selected_idx = idx
@@ -836,8 +1657,6 @@ class ProToolboxPlugin:
 
     def _activate_nav(self, nav_id, sync_sidebar=True, sync_combo=True):
         self.config["active_nav"] = nav_id
-        if nav_id.startswith("ws:"):
-            self.config["active_workspace"] = nav_id[3:]
         self.save_config()
 
         if sync_combo and self.ws_combo is not None:
@@ -866,8 +1685,10 @@ class ProToolboxPlugin:
         if self.sidebar_frame is not None:
             self.sidebar_frame.setVisible(new_val)
         if self.btn_sidebar is not None:
-            self.btn_sidebar.setText(tr("◀ 收起左侧书签" if new_val else "🔖 展开左侧书签",
-                                        "◀ Hide Bookmarks" if new_val else "🔖 Show Bookmarks"))
+            self.btn_sidebar.setText(
+                tr("◀ 收起左侧书签" if new_val else "▶ 展开左侧书签",
+                   "◀ Hide Bookmarks" if new_val else "▶ Show Bookmarks")
+            )
 
     def rescan_all(self):
         self._ensure_default_subfolders()
@@ -878,9 +1699,6 @@ class ProToolboxPlugin:
         dlg = ModuleManagerDialog(self)
         dlg.exec_()
 
-    # ------------------------------------------------------------------
-    # Multi-Folder Addon Discovery & Loading Engine
-    # ------------------------------------------------------------------
     def unload_all_addons(self):
         for addon in self.loaded_addons:
             try:
@@ -888,6 +1706,7 @@ class ProToolboxPlugin:
             except Exception as e:
                 print(f"[ProToolbox] Failed to unload {addon.title}: {e}")
         self.loaded_addons.clear()
+        self.loaded_rel_ids.clear()
         if self.tabs is not None:
             self.tabs.clear()
 
@@ -938,8 +1757,10 @@ class ProToolboxPlugin:
                         })
             except Exception as e:
                 self.iface.messageBar().pushMessage(
-                    tr_fn("模块读取失败", "Failed to read addon"), f"{rel_id}: {e}",
-                    level=Qgis.Warning, duration=5
+                    tr_fn("模块读取失败", "Failed to read addon"),
+                    f"{rel_id}: {e}",
+                    level=Qgis.Warning,
+                    duration=5
                 )
 
         return discovered
@@ -948,66 +1769,72 @@ class ProToolboxPlugin:
         self.unload_all_addons()
         discovered = self.discover_all_addon_classes()
 
-        active_nav = self.config.get("active_nav", "ws:🌟 全部模块 (All)")
+        active_nav = self.config.get("active_nav", "all")
         custom_orders = self.config.get("custom_orders", {})
         pinned_set = set(self.config.get("pinned_modules", []))
+        disabled_set = set(self.config.get("disabled_modules", []))
 
         def _sort_key(item):
             rel_id = item["rel_id"]
             if rel_id.endswith("99_module_studio.py"):
-                return (9999, 9999, rel_id)
-            pin_priority = 0 if rel_id in pinned_set else 1
+                return (999999, 999999, rel_id)
             user_ord = custom_orders.get(rel_id, item["default_order"])
-            return (pin_priority, user_ord, item["default_order"], rel_id)
+            return (user_ord, item["default_order"], rel_id)
 
         discovered.sort(key=_sort_key)
+        enabled_list = [d for d in discovered if d["rel_id"] not in disabled_set]
 
         filtered = []
-        if active_nav.startswith("ws:"):
-            ws_name = active_nav[3:]
-            ws_data = self.config.get("workspaces", {}).get(ws_name, {})
-            disabled_set = set(ws_data.get("disabled", []))
-            for info in discovered:
-                if info["rel_id"] not in disabled_set:
-                    filtered.append(info)
+        if active_nav == "all" or active_nav.startswith("ws:"):
+            filtered = enabled_list
         elif active_nav.startswith("cat:"):
             target_cat = active_nav[4:]
             if target_cat == "__root__":
                 target_cat = ""
-            for info in discovered:
+            for info in enabled_list:
                 rel_id = info["rel_id"]
                 if info["category"] == target_cat or rel_id in pinned_set or rel_id.endswith("99_module_studio.py"):
                     filtered.append(info)
         elif active_nav == "pin:only":
-            for info in discovered:
+            for info in enabled_list:
                 rel_id = info["rel_id"]
                 if rel_id in pinned_set or rel_id.endswith("99_module_studio.py"):
                     filtered.append(info)
         else:
-            filtered = discovered
+            filtered = enabled_list
 
         for info in filtered:
             cls = info["cls"]
+            rel_id = info["rel_id"]
             try:
                 addon_instance = cls(self.iface, self.dock_widget, self.plugin_dir)
                 tab_widget = QWidget()
                 addon_instance.setup_ui(tab_widget)
 
-                tab_idx = self.tabs.addTab(tab_widget, addon_instance.title)
+                is_pinned = rel_id in pinned_set
+                tab_title = f"📌 {addon_instance.title}" if is_pinned else addon_instance.title
+                tab_idx = self.tabs.addTab(tab_widget, tab_title)
+
                 tip_parts = []
-                if info["rel_id"] in pinned_set:
-                    tip_parts.append(tr("📌 全局常驻通用模块", "📌 Pinned Core Module"))
+                if is_pinned:
+                    tip_parts.append(tr("📌 全局常驻模块", "📌 Pinned Module"))
                 if info["category"]:
-                    tip_parts.append(f"📂 {info['category']}")
-                if tip_parts:
-                    self.tabs.setTabToolTip(tab_idx, " | ".join(tip_parts) + f" — {addon_instance.title}")
+                    disp_cat = format_folder_display(info["category"], self.config)
+                    tip_parts.append(f"📁 {disp_cat}")
+                tip_parts.append(tr(
+                    "支持左右拖动排序、拖向左侧书签归类或右键管理",
+                    "Drag left/right to reorder, drag to left bookmarks to categorize, or right-click"
+                ))
+                self.tabs.setTabToolTip(tab_idx, " | ".join(tip_parts))
 
                 self.loaded_addons.append(addon_instance)
+                self.loaded_rel_ids.append(rel_id)
             except Exception as e:
                 self.iface.messageBar().pushMessage(
                     tr("模块启动失败", "Failed to start addon"),
                     f"{getattr(cls, 'title', cls.__name__)}: {e}",
-                    level=Qgis.Critical, duration=5
+                    level=Qgis.Critical,
+                    duration=5
                 )
 
         if self.lbl_status is not None:

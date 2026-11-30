@@ -15,7 +15,7 @@
 ![Python](https://img.shields.io/badge/Python-3.x-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey?style=flat-square)
 ![PRs](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square)
-![Version](https://img.shields.io/badge/version-1.1.2-orange?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.2.0-orange?style=flat-square)
 
 </div>
 
@@ -23,16 +23,16 @@
 
 ## What this is
 
-Pro Toolbox is a **micro-kernel workspace** for QGIS, not another plugin bundle. The kernel (`main.py`) owns exactly five things: one dock, a tab host, a module loader, a bilingual runtime, and a module/workspace manager. Everything else — auto-save, QA/QC review, table-to-point mapping, Word reports, raster cleaning, even the AI module studio — is a **standalone micro-app** under `addons/`, discovered at runtime.
+Pro Toolbox is a **micro-kernel workspace** for QGIS, not another plugin bundle. The kernel (`main.py`) owns exactly five things: one dock, a tab host, a module loader, a bilingual runtime, and a module/category manager. Everything else — auto-save, QA/QC review, table-to-point mapping, Word reports, raster cleaning, even the AI module studio — is a **standalone micro-app** under `addons/`, discovered at runtime.
 
-The result: eight production tools in one dock, grouped by project, hot-swappable without restarting QGIS, and extensible by any GIS practitioner who can paste a prompt into an LLM.
+The result: eight production tools in one dock, organized into drag-and-drop category bookmarks, hot-swappable without restarting QGIS, and extensible by any GIS practitioner who can paste a prompt into an LLM.
 
 | | |
 |---|---|
-| **Kernel** | `main.py` — one dock, one loader, one i18n runtime, one workspace manager |
+| **Kernel** | `main.py` — one dock, one loader, one i18n runtime, one category manager |
 | **Micro-app contract** | inherit `BaseAddon`, set `title` / `order`, implement `setup_ui()` and `unload()` |
 | **Discovery** | `addons/*.py` plus one level of sub-folders; names starting with `_` are skipped |
-| **Composition** | workspaces (per project) → categories (per workflow) → pinned modules |
+| **Composition** | category bookmarks (per workflow) → global pins → drag-and-drop ordering |
 | **UI** | runtime bilingual (中文 / English), no `.ts` / `.qm` build step |
 | **Network** | none. No telemetry, no cloud calls, no API keys |
 | **License** | GPL-3.0-or-later |
@@ -52,7 +52,7 @@ That is the problem this project solves. Not "more tools", but **a container for
 | **Unit of composition** | A whole plugin: folder, `__init__.py`, `metadata.txt`, icon, registration, restart | A Processing algorithm: run-and-forget dialog, no persistent UI | The entire QGIS state: plugins, toolbars, settings, **a new process** | **A single `.py` micro-app**: inherit `BaseAddon`, drop it in, rescan |
 | **Cost to add one 50-line tool** | Scaffolding + metadata + ZIP + restart + re-enable; 20 tools = 20 toolbar entries and a slower startup | Write a script, wrap an algorithm; still no dock, no hotkeys | Not applicable (profiles switch whole environments) | **One file, zero boilerplate, a tab in the shared dock, no restart** |
 | **UI & human-computer interaction** | Each plugin owns its dock/toolbar; duplication everywhere | Modal dialog; cannot stay on screen, listen for global keys, or react to live canvas selection | None (pure environment switch) | **Persistent dock**: global hotkeys (`F4`/`F5`), live canvas selection, progress dashboard, map tools, inline forms |
-| **Per-project composition & hot reload** | Enable/disable whole plugins; effectively a restart | Not applicable | Switching profile restarts QGIS and drops shared context | **Project-scoped workspaces**: enable only the modules this job needs; the rest stay unmounted; hot reload in place, no restart |
+| **Per-project composition & hot reload** | Enable/disable whole plugins; effectively a restart | Not applicable | Switching profile restarts QGIS and drops shared context | **Category bookmarks + global pin**: drag modules into per-workflow folders, pin the ones that must always be visible; hot reload in place, no restart |
 
 ### 1. Beyond the Plugin Manager — the Single-File Micro-App Protocol
 
@@ -86,17 +86,19 @@ Processing is excellent at **batch, run-and-forget** work. It is structurally un
 
 Pro Toolbox is built for the opposite workload: **human-in-the-loop, keyboard-first, canvas-coupled**. The bundled QA/QC micro-app is the proof: one hand on `F4` / `F5`, the next unreviewed feature auto-selected and zoomed, red/green/purple status rendering behind it, and a progress bar that moves while you work.
 
-### 3. Beyond User Profiles — Project-Scoped Hot-Swap
+### 3. Beyond User Profiles — Category Bookmarks and Drag-and-Drop
 
 When a team accumulates dozens of modules, loading everything is not an option: the dock becomes unreadable and memory grows. QGIS **User Profiles** solve a different problem — they switch the entire environment and require launching a new process; shared configuration and the open project context are lost.
 
-Pro Toolbox introduces **project-scoped workspaces**:
+Pro Toolbox uses **physical category folders plus a drag-and-drop bookmark sidebar** instead of heavyweight presets:
 
-- The ⚙️ **Module Manager** lists every discovered module with pin / enable / reorder / move-to-category actions.
-- A **workspace preset** (e.g. *River Survey*, *Remote-Sensing QA*) stores exactly which modules are mounted.
-- A module outside the active workspace is **unmounted**: no tab, no widgets, no timers, no shortcuts, no canvas hooks.
-- Switching a workspace or the UI language performs an in-place **hot reload** — modules are unloaded and re-instantiated, usually well under a second, without restarting QGIS.
-- The choice persists in `addons/workspace_config.json` and follows the project.
+- The ⚙️ **Module Manager** lists every discovered module with enable / pin / reorder actions and a drag-and-drop tree.
+- Modules live in real sub-folders under `addons/` (e.g. `addons/02_遥感影像处理/`); the left **category bookmarks** switch between them, and folder names are displayed bilingually.
+- Drag a module tab onto a bookmark to move it into that category, or onto the global pin slot to keep it visible in every category.
+- External `.py` files can be dropped straight onto a bookmark or the manager tree: they are copied into the right folder and hot-mounted.
+- Right-click a bookmark, tab or tree item to rename categories (including `中文名 | English Name` aliases), delete a category (its `.py` files are moved back to `addons/`, never deleted) or open the folder in the system file manager.
+- Switching a category or the UI language performs an in-place **hot reload** — modules are unloaded and re-instantiated, usually well under a second, without restarting QGIS.
+- The view and pins persist in `addons/workspace_config.json`; older configuration files remain readable, the legacy preset UI is simply no longer exposed.
 
 ### 4. AI-Native co-creation loop
 
@@ -113,7 +115,7 @@ Distribution is equally flat: a micro-app is **one `.py` file**. Send it in a ch
 
 ---
 
-## 🧩 Built-in micro-apps (v1.1.2)
+## 🧩 Built-in micro-apps (v1.2.0)
 
 | # | Module | What it does | Why it is different |
 |---|---|---|---|
@@ -127,7 +129,7 @@ Distribution is equally flat: a micro-app is **one `.py` file**. Send it in a ch
 | 99 | ✨ **AI Module Studio** | Contract prompt → external LLM → AST pre-check → write to `addons/` → hot mount | The only "AI feature" that produces a **persistent QGIS tab**, not a chat window |
 | — | 🧩 **Template** | `addons/_template_addon.py`, skipped by the loader | Copy it to start a new micro-app in 15 lines |
 
-Plus the kernel UI: **Module Manager** (pin / enable / reorder / category folders / workspace presets), runtime **中文 / English** switch, and the rescan button.
+Plus the kernel UI: **Module Manager** (enable / pin / reorder / category folders / drag-and-drop tree), the left **category bookmarks**, drag-and-drop tab reordering, right-click context menus, runtime **中文 / English** switch, and the rescan button.
 
 ---
 
@@ -139,8 +141,8 @@ flowchart LR
         D[Dock + tab host]
         L[Module loader<br/>root + one sub-folder level]
         I[i18n runtime<br/>tr zh/en + QSettings]
-        W[Workspace manager<br/>workspace_config.json]
-        M[Module Manager<br/>pin / enable / reorder]
+        W[Category manager<br/>bookmarks + aliases]
+        M[Module Manager<br/>enable / pin / drag-and-drop]
     end
 
     subgraph Modules["addons/ — micro-apps"]
@@ -176,8 +178,8 @@ flowchart LR
 
 1. `main.py` scans `addons/` (root + one level of sub-folders), skipping names starting with `_` or `.`.
 2. Each file is executed with `tr`, `BaseAddon`, `current_language`, `language_label` and `set_language` pre-injected.
-3. Classes that inherit `BaseAddon` are sorted by `order` (pinned first, `99` always last) and mounted as tabs in the active workspace.
-4. Switching language or workspace calls `unload_all_addons()` (each module's `unload()` runs) and re-instantiates the enabled files — a hot reload.
+3. Classes that inherit `BaseAddon` are sorted by `order` (pinned first, `99` always last) and mounted as tabs in the active category view.
+4. Switching a category or the UI language calls `unload_all_addons()` (each module's `unload()` runs) and re-instantiates the visible files — a hot reload.
 5. A module that raises during import is isolated: the rest of the workbench still loads.
 
 ---
@@ -215,7 +217,7 @@ Rules of the contract: keep `title`, `order`, `setup_ui(parent_widget)`, `unload
 
 ### Option A — install from ZIP (recommended)
 
-1. Download `pro_toolbox-1.1.2.zip` from [Releases](https://github.com/KGSINYA/qgis-pro-toolbox/releases).
+1. Download `pro_toolbox-1.2.0.zip` from [Releases](https://github.com/KGSINYA/qgis-pro-toolbox/releases).
 2. QGIS → **Plugins → Manage and Install Plugins… → Install from ZIP**.
 3. Select the ZIP, install, enable **Pro Toolbox**.
 4. Open it from **Plugins → Pro Toolbox** (or the toolbar button).
@@ -242,8 +244,8 @@ Then enable it in the Plugin Manager and click **Rescan & Reload**.
 
 | Package | Size | Contents |
 |---|---|---|
-| `pro_toolbox-1.1.2.zip` | ≈ 8.4 MB | Plugin code + 4 offline wheels (the full experience) |
-| `pro_toolbox-1.1.2-light.zip` | ≈ 106 KB | Plugin code only; everything except Word reports works immediately |
+| `pro_toolbox-1.2.0.zip` | ≈ 8.4 MB | Plugin code + 4 offline wheels (the full experience) |
+| `pro_toolbox-1.2.0-light.zip` | ≈ 106 KB | Plugin code only; everything except Word reports works immediately |
 
 ---
 
@@ -281,19 +283,20 @@ QA/QC navigation also has **⬅️ Previous**, **⏭️ Next unreviewed** and **
 
 ---
 
-## 🗂 Workspaces — one panel per project
+## 🗂 Category bookmarks — one panel per workflow
 
-1. Put modules into category folders (e.g. `addons/02_遥感影像处理/`).
-2. Open **⚙️ Module Manager** and create a workspace preset (e.g. *River Survey*).
-3. Tick exactly the modules this project needs, pin the ones that must always load, and reorder the rest.
-4. **Save & Reload UI** — only the enabled modules are mounted; the rest cost no UI, timers or shortcuts.
-5. The preset and the current view persist in `addons/workspace_config.json`.
+1. Put modules into category folders (e.g. `addons/02_遥感影像处理/`), or create a folder from the manager's right-click menu.
+2. Open **⚙️ Module Manager**: tick the modules to mount, pin the ones that must always be visible, and reorder the tree.
+3. Drag a module tab onto the left **category bookmark** to move it into that workflow, or onto the pin slot to show it in every category.
+4. Drag tabs left / right on the main tab bar to change their order — it is saved automatically.
+5. Drop an external `.py` file onto a bookmark or the manager tree to copy it into that folder and hot-mount it.
+6. Pins, ordering and folder aliases persist in `addons/workspace_config.json`; legacy configuration files still load.
 
-Typical presets:
+Typical setups:
 
-- **River survey**: auto-save, quick input, table-to-points, Word report.
-- **Remote-sensing QA**: QA/QC review, raster cleaner.
-- **Everything**: all modules, for training and demos.
+- **River survey**: auto-save, quick input, table-to-points and Word report under `03_矢量与拓扑处理`.
+- **Remote-sensing QA**: QA/QC review and raster cleaner under `02_遥感影像处理`.
+- **Everything**: no category filter, all modules in one list, for training and demos.
 
 ---
 
@@ -305,7 +308,7 @@ Typical presets:
 2. In each script: `from base_addon import BaseAddon, tr`, inherit `BaseAddon`, and define `title`, `order`, `setup_ui()` and `unload()`.
 3. Click **🔄 Rescan & Reload** in the dock header.
 4. Open **⚙️ Module Manager**: tick the modules this project needs, pin the always-on ones, reorder the rest.
-5. Save the selection as a workspace preset (e.g. *River Survey*) and switch presets in one click later.
+5. Drag tabs onto the left bookmarks to assign categories, or drop external `.py` files there to install them in place.
 
 ### Guide 2 — Build a new tool in 30 seconds (AI studio)
 
@@ -340,7 +343,7 @@ No. It does not install QGIS plugins. It composes **modules inside one plugin** 
 Processing is run-and-forget batch work. This is a persistent, keyboard-first console that reacts to the live canvas and holds state between actions.
 
 **Why not User Profiles?**
-Profiles switch the whole environment and require a new QGIS process. Workspaces here switch only the module set, in place, without closing the project.
+Profiles switch the whole environment and require a new QGIS process. Category bookmarks here switch only the module set, in place, without closing the project.
 
 **Does it work offline / on an intranet?**
 Yes — that is the design goal. Wheels are bundled; no pip, no network.
@@ -361,7 +364,7 @@ Quick input (numpad macros) uses the Win32 hotkey API and is hidden on other pla
 
 ## 🗺 Roadmap
 
-- **1.2** — mount **already-installed QGIS plugins** into workspace categories (organise, not install); module API contract v1; Processing provider bridge for batch-friendly modules.
+- **1.2** — mount **already-installed QGIS plugins** into category bookmarks (organise, not install); module API contract v1; Processing provider bridge for batch-friendly modules.
 - **1.3** — export any micro-app as a standalone QGIS plugin; optional, curated module catalog with an AST capability scan.
 - **2.0** — signed module manifests, one-click team distribution, cross-platform offline wheel bundles.
 

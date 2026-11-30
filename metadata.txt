@@ -2,68 +2,65 @@
 name=Pro Toolbox
 qgisMinimumVersion=3.16
 qgisMaximumVersion=3.99
-description=A lightweight, modular side-panel workspace for daily GIS tasks. Ships with 8 ready-to-use tools (F4/F5 fast polygon review, batch map export, Word reports, auto-save, raster cleaning) and lets you turn any single .py script into a dock tab without restarting QGIS. 轻量、好用的 QGIS 侧边栏工作台：内置 8 个高频生产工具（F4/F5 极速审图斑、坐标批量出图、Word 模板报表、防崩自动存档等），并支持将任意单文件 Python 脚本免重启挂载为独立面板。
-version=1.1.2
+description=Modular productivity toolbox with drag-and-drop tab management, category bookmarks, external .py hot-mounting and a bilingual UI. Ships with 8 production tools: QA/QC review (F4/F5), autosave, batch map export, Word reports, raster cleaning and an AI module studio. 模块化生产提效工具箱：支持拖拽排序与分类书签、外部 .py 脚本拖入热挂载、中英双语界面；内置属性质检、自动存档、批量出图、Word 报表、影像去黑边与 AI 模块工坊等 8 个模块。
+version=1.2.0
 author=KGSINYA
 email=kgsinya@163.com
-about=Pro Toolbox is a modular side-panel workspace built for everyday GIS production.
+about=Pro Toolbox is an extensible productivity framework for QGIS.
 
-    Why I built this:
-    Nowadays, it only takes a few minutes to write a 50-line PyQGIS script with the help of AI. However, turning twenty small scripts into actual plugins means twenty toolbar icons, slow startups, and endless packaging boilerplate. On the other hand, Processing scripts close right after running—they can't stay open on the side to listen to hotkeys or interact live with your map canvas.
+    Key features:
+    - Drag-and-Drop Management: reorder module tabs directly on the main bar; drag a tab onto the left category bookmarks to move it between folders or pin it globally; drop external .py scripts to install and hot-reload them.
+    - Category Bookmarks and Global Pin: organize tools into physical subfolders under addons/ with automatic English/Chinese display mapping; custom "Chinese | English" folder aliases are supported; pinned modules stay visible in every category.
+    - Context Menu and Explorer Integration: right-click folders, tabs or manager items to assign modules, rename categories, delete a category (its .py files are moved back to addons/, never deleted) or open the folder in the system file manager.
+    - Bilingual and Offline: switch the whole interface, including category folder names, at runtime; all dependencies are bundled as wheels, so no pip and no network are required.
 
-    I wanted a clean, persistent dock where small tools can live together peacefully:
-    • Single-File Simplicity: Drop a standalone .py script into the addons/ folder, click Rescan, and it mounts as a clean tab in 0.1s—no QGIS restart needed.
-    • Project Workspaces: Working on a river survey today and remote sensing QA tomorrow? Toggle only the tabs you need and keep your interface clutter-free.
-    • Bilingual & Offline: Switch between English and Chinese anytime. All dependencies are pre-bundled—no pip install, no internet required.
+    Built-in modules:
+    1. Attribute Review / QA-QC (04_qaqc.py): red/green/purple rule rendering, native yellow highlight, F4/F5 marking, auto-cruise and a live progress dashboard.
+    2. Autosave (01_auto_save.py): timed GeoPackage snapshots with rotation and one-click restore.
+    3. Layer Visibility Cycling (02_layer_switch.py): arrow keys flip through layers inside a group.
+    4. Numpad Macro Input (03_numpad_macro.py): bind numpad keys to repetitive attributes.
+    5. Coordinate Jump and Batch Map Export (05_excel_map.py): coordinate entry, table-to-point mapping and batch layout export.
+    6. Word Report Generator (06_word_report.py): fill .docx templates with attributes and map images row by row.
+    7. Raster NoData and Black-Border Cleaner (07_raster_cleaner.py): clean imagery edges and resample on the fly.
+    8. AI Module Studio (99_module_studio.py): contract prompt, AST pre-check and hot mount for new single-file tools.
 
-    What's included out of the box (8 daily production tools):
-    1. Fast QA/QC Review: Built for checking thousands of features. Colors features by status (Red = Unreviewed, Green = Approved, Purple = Flagged), keeps QGIS's native bright-yellow highlight on the current target, and lets you press F4/F5 to grade and auto-jump to the next feature.
-    2. Coordinate Jump & Batch Map Export: Jump to coordinates or import a table of points to batch-export map layouts.
-    3. Word Report Generator: Fill existing .docx templates with attribute fields and exported map images row by row.
-    4. Crash-Proof Autosave: Timed GeoPackage snapshots with rotation and one-click rollback when QGIS crashes.
-    5. Layer Visibility Cycling: Use arrow keys to flip through layers inside a group—great for comparing multi-temporal imagery.
-    6. Numpad Macro Input: Bind numpad keys to quickly fill repetitive attributes.
-    7. Raster NoData & Black-Border Cleaner: Clean up messy imagery edges and resample on the fly.
-    8. AI Prompt Studio: Generates a ready-to-use prompt contract so you can ask any LLM (ChatGPT, Claude, DeepSeek) to write new .py tools that plug right into this toolbox.
-
-    Privacy & Runtime Note:
-    Fully offline. No telemetry, no network calls, and no API keys required—your spatial data never leaves your computer. (For technical reviewers: platform-matched lxml wheels for Python 3.9/3.12 are bundled locally in libs/ so users never have to run pip).
+    Privacy and runtime note:
+    Fully offline. No telemetry, no network calls, and no API keys required. Platform-matched lxml wheels for Python 3.9 and 3.12 are bundled in libs/.
 
     ---
 
     中文简介：
-    Pro Toolbox 是一个为日常 GIS 生产打造的侧边栏模块化工作台。
+    Pro Toolbox 是一个面向 QGIS 的可扩展生产提效框架。
 
-    为什么做这个插件：
-    在 AI 时代，借助大模型写一个几十行的 PyQGIS 小工具只要几分钟。但痛点在于“怎么用起来”：如果每个小工具都打包成独立插件，顶栏很快就会塞满图标，改一行代码还要重启 QGIS；如果写成 Processing 脚本，跑完弹窗就关了，没法常驻在屏幕旁边配合画布做高频交互（比如边看图边按快捷键审图斑）。
+    核心特性：
+    - 拖拽管理：主界面标签可左右拖动排序；拖到左侧分类书签即可改变所属分类或设为全局常驻；外部 .py 文件可直接拖入安装并热重载。
+    - 分类书签与全局常驻：模块按 addons/ 下的物理子文件夹归类，内置中英双语目录名映射，也支持“中文名 | English Name”别名；置顶模块在所有分类中都可见。
+    - 右键菜单与本地目录联动：右键书签、标签或管理器条目可分配模块、重命名分类、删除分类（内部 .py 移回 addons/ 根目录，不删源码）或在系统文件管理器中打开目录。
+    - 双语与离线：整个界面（含分类目录名）可在运行时切换中英文；依赖以 wheel 形式内置，无需 pip、无需联网。
 
-    因此，我设计了这个轻量级的“侧边栏容器”：
-    • 极简扩展：只需写一个独立的 .py 文件丢进 addons/ 目录，点一下“重新扫描”，0.1 秒即可挂载为新的功能页签，无需重启 QGIS。
-    • 按项目开关模块：做外业核查或做内业出图时，可以只勾选当前工作需要的几个模块，界面干净，不占内存。
-    • 开箱即用：支持中英双语一键切换；内置了所需的离线依赖，无需配环境、无需 pip、完全断网可用。
+    内置模块：
+    1. 属性质检 (04_qaqc.py)：红/绿/紫规则渲染、原生亮黄高亮、F4/F5 标记、自动巡航与实时进度。
+    2. 自动存档 (01_auto_save.py)：定时 GPKG 快照、轮转与一键回溯。
+    3. 图层可见性轮播 (02_layer_switch.py)：方向键切换组内图层。
+    4. 小键盘宏录入 (03_numpad_macro.py)：把重复属性绑定到小键盘。
+    5. 坐标跳转与表格批量出图 (05_excel_map.py)：坐标定位、表格转点、批量套版出图。
+    6. Word 模板报表 (06_word_report.py)：把属性与导出图片逐行填入 .docx 模板。
+    7. 影像去黑边与 NoData 清理 (07_raster_cleaner.py)：清理影像边缘并重采样。
+    8. AI 模块工坊 (99_module_studio.py)：契约提示词、AST 预检与热挂载。
 
-    内置 8 个开箱即用的实战模块：
-    1. 图斑极速质检 (QA/QC)：专为海量图斑审查设计。自动渲染未审(红)/通过(绿)/存疑(紫)，保留 QGIS 原生亮黄色高亮锁定当前目标；左手按 F4(通过) / F5(存疑) 即可自动巡航跳到下一个未审图斑，带实时进度条。
-    2. 坐标跳转与表格批量出图：支持快速定位坐标，或导入表格批量转点并自动套用布局出图。
-    3. Word 模板报表生成：读取现有的 .docx 模板，将图层属性字段与导出图片逐行自动填入表格。
-    4. 防崩自动存档：定时生成 GPKG 快照并自动轮转，QGIS 意外崩溃时可一键回溯。
-    5. 图层可见性轮播：用方向键在图层组内快速上下切换显示，非常适合多期遥感影像对比。
-    6. 小键盘宏录入：将常用属性绑定到小键盘，单手快速录入属性。
-    7. 影像去黑边与 NoData 清理：快速处理遥感影像黑边与无效值重采样。
-    8. AI 模块工坊：内置写好的“单文件开发提示词”，你可以直接复制给任何 AI（DeepSeek/ChatGPT 等），让它帮你写出能直接放进本工具箱运行的新模块。
-
-    隐私与安全：
-    插件没有任何联网请求，无遥测、无需填 API Key，所有业务数据均留在你的本地电脑中。
+    隐私与运行时说明：
+    完全离线，无遥测、无网络请求、无需 API Key；libs/ 内置 Python 3.9 与 3.12 对应的 lxml wheel。
 tracker=https://github.com/KGSINYA/qgis-pro-toolbox/issues
 repository=https://github.com/KGSINYA/qgis-pro-toolbox
 homepage=https://github.com/KGSINYA/qgis-pro-toolbox
-tags=automation,digitizing,workflow,hot-reload,report,vector,raster,ai,workspace,microkernel,container
+tags=automation,digitizing,workflow,hot-reload,report,vector,raster,ai,microkernel,container,drag-and-drop
 category=Vector
 icon=icon.png
 experimental=False
 deprecated=False
-changelog=1.1.2
-    1.1.2: QGIS plugins.qgis.org Bandit hardening: every deliberately swallowed exception now records a debug diagnostic through safe_log.log_ignored and is annotated for the mandatory B110 rule; no functional changes, all eight modules untouched in behaviour.
-    1.1.1: positioning refresh: README and plugin metadata rewritten around the micro-kernel workspace philosophy (single-file contract, interactive dock, project-scoped hot-swap, AI-native loop); the QA/QC module is upgraded with red/green/purple rule rendering, native yellow highlight, F4/F5 marking, auto-cruise and a live progress dashboard; step-by-step guides added to both READMEs.
-    1.1.0: folder-based addon discovery with optional bookmark sidebar; workspace presets, pinned core modules and a module manager (enable/disable, reorder); raster NoData / black-border cleaner with auto-watch and resampling; AI Module Studio with contract prompt, AST pre-check and hot mount; tests/ smoke suite; version bumped to 1.1.0.
-    1.0.0: First public release: hot-swappable addon loader, auto-save with version rotation and one-click restore, arrow-key layer cycling, numpad macro input, QA/QC pass-through, table-to-point mapping with batch map export, and template-driven Word reports.
+changelog=1.2.0
+    1.2.0: drag-and-drop navigation (reorderable main tabs, category bookmarks, manager tree), drop external .py files to install and hot-reload, context menus and system file-manager integration, bilingual category folder mapping with custom "Chinese | English" aliases, and a unified category-plus-pin navigation model that replaces workspace presets while staying backward compatible with existing configuration files. The QA/QC module now exposes three user-configurable status colours (unreviewed / approved / flagged) through a colour dialog and re-applies the rule symbology immediately; the AI Module Studio now builds its contract prompt in the active UI language, with a fully English prompt on English installations. Security: removed subprocess in favour of QDesktopServices, clearing Bandit B404/B603/B607.
+    1.1.2: bandit hardening for plugins.qgis.org: every deliberately swallowed exception now records a debug diagnostic through safe_log.log_ignored and is annotated for the mandatory B110 rule; no functional changes.
+    1.1.1: positioning refresh: README and plugin metadata rewritten around the micro-kernel workspace philosophy; the QA/QC module gained red/green/purple rule rendering, native yellow highlight, F4/F5 marking, auto-cruise and a live progress dashboard; step-by-step guides added to both READMEs.
+    1.1.0: folder-based addon discovery with optional bookmark sidebar; module manager (enable/disable, reorder, pin); raster NoData / black-border cleaner; AI Module Studio with contract prompt, AST pre-check and hot mount; tests/ smoke suite.
+    1.0.0: first public release: hot-swappable addon loader, auto-save with version rotation and one-click restore, arrow-key layer cycling, numpad macro input, QA/QC pass-through, table-to-point mapping with batch map export, and template-driven Word reports.
