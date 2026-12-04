@@ -53,3 +53,7 @@ addons/workspace_config.json
 *.zip
 # QGIS 打开项目时生成的自定义符号库，属于本机文件，不入库也不进包
 symbology-style.db
+# QGIS 本机认证数据库（含本机登录/凭据配置），绝不入库
+qgis-auth.db
+# 原始 GIF 录屏素材：已归档到 docs/gifs/，原始文件夹保留在本地但不入库
+GIF/

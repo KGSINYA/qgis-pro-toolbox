@@ -68,6 +68,7 @@ EXCLUDED_DIRS = {
     "env",
     "docs",  # excluded by default; --with-docs enables it (see collect_files)
     "assets",  # repo-only branding shown by the README, not a runtime asset
+    "GIF",     # raw demo recordings; the curated copies live in docs/gifs/
     "tests",   # developer smoke tests live in the repository, not in the runtime
 }
 
@@ -83,6 +84,7 @@ EXCLUDED_FILES = {
     ".DS_Store",
     "Thumbs.db",
     "symbology-style.db",      # QGIS-generated local style database, never part of the plugin
+    "qgis-auth.db",            # QGIS credential store, machine-local, never shipped
 }
 
 EXCLUDED_SUFFIXES = {

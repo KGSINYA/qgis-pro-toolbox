@@ -39,6 +39,51 @@ The result: eight production tools in one dock, organized into drag-and-drop cat
 
 ---
 
+## ⚡ See It in Action (No Restart, Pure Productivity)
+
+### 🤖 1. Zero-Code AI Tool Builder
+Don't know PyQGIS? No problem. Type your idea in plain words, copy the auto-generated architecture prompt to any AI (ChatGPT, Claude, DeepSeek), paste the code back, and click **Hot-Reload**. Your new tool appears on the spot—without restarting QGIS.
+
+![AI Studio Builder](docs/gifs/en/ai_studio_1.gif)
+
+<details>
+<summary><b>📦 Click to watch: Drag-and-Drop `.py` Scripts & Mod-Style Toolpack Folders</b></summary>
+<br>
+
+#### Drop & Load Single `.py` Scripts
+Got a `.py` script from a friend or AI? Open the `addons` folder, drop the file in, hit **Rescan**, and it instantly becomes an interactive UI tab.
+![Hotload Single Script](docs/gifs/en/ai_studio_2.gif)
+
+#### Mount Entire Toolpack Folders (Like Game Mods)
+Drop a whole folder filled with `.py` scripts into `addons`. The toolbox automatically turns it into a category bookmark with the full suite of tools ready to go.
+![Hotload Toolpack Folder](docs/gifs/en/ai_studio_3.gif)
+
+</details>
+
+---
+
+### 🗂️ 2. Silky-Smooth Tab & Bookmark Management
+
+#### Drag Tabs However You Like
+Grab any top tab and drag it left or right to keep your daily drivers right under your fingertips.
+![Reorder Tabs](docs/gifs/en/module_mgr_1.gif)
+
+#### Smart Folders & Global Pinning (`📌`)
+Right-click to create custom folders, drag tabs directly into categories, or pin (`📌`) your core tools so they stay visible no matter which folder you switch to.
+![Folders and Pinning](docs/gifs/en/module_mgr_2.gif)
+
+<details>
+<summary><b>🛠️ Click to watch: All-in-One Module & Category Manager</b></summary>
+<br>
+
+#### Full Control in One Panel
+Freely reorder tools, toggle global pins (`📌`), and clean up or delete folders in the central Module Manager—everything updates in real time.
+![Module Manager](docs/gifs/en/module_mgr_3.gif)
+
+</details>
+
+---
+
 ## 💡 Why Pro Toolbox? Architecture & Philosophy
 
 In the LLM era, **anyone can generate a 50-line PyQGIS tool in minutes**. The hard part is no longer writing the tool — it is *where to put it*: how to make it run, how to keep twenty of them from turning the QGIS toolbar into a junkyard, and how to hand it to a colleague without a packaging ceremony.
