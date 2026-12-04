@@ -47,7 +47,7 @@ BUILTIN_FOLDER_I18N = {
 }
 
 def format_folder_display(folder_name, plugin_config=None):
-    """根据当前语言返回分类文件夹的显示名称"""
+    """Return the display name of a category folder for the active language."""
     if not folder_name:
         return tr("📂 根目录未归类", "📂 Root Uncategorized")
     if plugin_config:
@@ -116,7 +116,7 @@ def _ensure_core_modules():
     return i18n_module, base_addon_module
 
 class DraggableTabBar(QTabBar):
-    """支持栏内左右拖拽排序及跨区域拖拽归类的自定义 TabBar"""
+    """Custom tab bar that supports in-bar reordering and cross-region drops."""
     def __init__(self, plugin, parent=None):
         super().__init__(parent)
         self.plugin = plugin
@@ -178,7 +178,7 @@ class DraggableTabBar(QTabBar):
         self.plugin.show_module_tab_context_menu(rel_id, self.mapToGlobal(pos))
 
 class DropSidebarList(QListWidget):
-    """支持接收模块拖拽归类与外部 .py 脚本拖入安装的侧边栏列表"""
+    """Sidebar list that accepts module drops and external .py files."""
     def __init__(self, plugin, parent=None):
         super().__init__(parent)
         self.plugin = plugin
@@ -230,7 +230,7 @@ class DropSidebarList(QListWidget):
         super().dropEvent(event)
 
 class ManagerDragTreeWidget(QTreeWidget):
-    """支持内部拖拽归类、排序及外部 .py 文件拖入的树形控件"""
+    """Tree widget that supports drag-to-categorize, reordering and external .py drops."""
     def __init__(self, dialog, parent=None):
         super().__init__(parent)
         self.dialog = dialog
@@ -324,7 +324,7 @@ class ManagerDragTreeWidget(QTreeWidget):
         super().dropEvent(event)
 
 class ModuleManagerDialog(QDialog):
-    """模块与分类管理对话框"""
+    """Module and category manager dialog."""
     def __init__(self, plugin):
         super().__init__(plugin.dock_widget)
         self.plugin = plugin
@@ -746,7 +746,7 @@ class ModuleManagerDialog(QDialog):
         self.accept()
 
 class ProToolboxPlugin:
-    """Pro Toolbox 主插件类"""
+    """Main Pro Toolbox plugin class."""
     def __init__(self, iface):
         self.iface = iface
         self.plugin_dir = os.path.dirname(__file__)
@@ -881,7 +881,7 @@ class ProToolboxPlugin:
         return None
 
     def on_main_tab_reordered(self, from_idx, to_idx):
-        """同步主界面标签页拖拽后的排列顺序并持久化保存"""
+        """Persist the tab order after a drag in the main tab bar."""
         if (
             0 <= from_idx < len(self.loaded_rel_ids)
             and 0 <= to_idx < len(self.loaded_rel_ids)
@@ -912,6 +912,21 @@ class ProToolboxPlugin:
 
             self.save_config()
 
+    def _populate_language_combo(self):
+        """Fill the language selector with labels written in the active language."""
+        combo = getattr(self, "lang_combo", None)
+        if combo is None:
+            return
+        if current_language() == LANG_ZH:
+            items = ["🌐 英文", "🌐 中文"]
+        else:
+            items = ["🌐 English", "🌐 Chinese"]
+        previous = combo.blockSignals(True)
+        combo.clear()
+        combo.addItems(items)
+        combo.setCurrentIndex(1 if current_language() == LANG_ZH else 0)
+        combo.blockSignals(previous)
+
     def apply_language(self):
         if self.action:
             self.action.setText(tr("🛠️ Pro Toolbox 生产提效工具箱", "🛠️ Pro Toolbox"))
@@ -931,6 +946,7 @@ class ProToolboxPlugin:
             )
         if self.btn_reload:
             self.btn_reload.setText(tr("🔄 重新扫描加载", "🔄 Rescan & Reload"))
+        self._populate_language_combo()
         if self.btn_quick_folder:
             self.btn_quick_folder.setText(tr("➕ 新建分类文件夹", "➕ New Folder"))
         self.refresh_navigation_ui()
@@ -997,8 +1013,7 @@ class ProToolboxPlugin:
         self.btn_manage.clicked.connect(self.open_module_manager)
 
         self.lang_combo = QComboBox()
-        self.lang_combo.addItems(["🌐 English", "🌐 中文界面"])
-        self.lang_combo.setCurrentIndex(1 if current_language() == LANG_ZH else 0)
+        self._populate_language_combo()
         self.lang_combo.setMinimumWidth(98)
         self.lang_combo.activated.connect(self.on_language_changed)
 
@@ -1091,7 +1106,7 @@ class ProToolboxPlugin:
         self.load_all_addons()
 
     def move_module_file(self, rel_id, target_folder):
-        """移动模块文件至指定分类目录，并同步更新配置中的路径引用"""
+        """Move a module file into a category folder and update config references."""
         if rel_id.endswith("99_module_studio.py") and target_folder != "":
             QMessageBox.information(
                 self.dock_widget,
@@ -1144,7 +1159,7 @@ class ProToolboxPlugin:
             return None
 
     def prompt_delete_module_file(self, rel_id, parent=None):
-        """确认并从磁盘删除指定的模块 .py 文件"""
+        """Confirm and delete the given module .py file from disk."""
         parent_widget = parent or self.dock_widget
         if rel_id.endswith("99_module_studio.py"):
             QMessageBox.information(

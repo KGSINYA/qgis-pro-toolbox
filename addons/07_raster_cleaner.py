@@ -27,11 +27,11 @@ from safe_log import log_ignored
 
 class RasterCleanerAddon(BaseAddon):
     order = 7
-    title = tr("🖼️ 影像去黑边", "🖼️ Raster NoData")
+    title = tr("🖼️ 影像去黑边", "🧹 NoData / Border Cleaner")
 
     def __init__(self, iface, dock_widget, plugin_dir):
         super().__init__(iface, dock_widget, plugin_dir)
-        self.title = tr("🖼️ 影像去黑边", "🖼️ Raster NoData")
+        self.title = tr("🖼️ 影像去黑边", "🧹 NoData / Border Cleaner")
         self.auto_clean_enabled = False
         self._signal_connected = False
 

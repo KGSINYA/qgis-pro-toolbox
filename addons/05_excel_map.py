@@ -86,7 +86,7 @@ class ExcelMapAddon(BaseAddon):
         self.txt_epsg.setPlaceholderText(tr("输入代码如 4326, 4490, 4547 回车...", "Enter a code such as 4326, 4490, 4547 and press Enter..."))
         self.txt_epsg.returnPressed.connect(self.apply_epsg_code)
         btn_epsg = QPushButton(tr("🔍 应用", "🔍 Apply"))
-        btn_epsg.setFixedWidth(60)
+        btn_epsg.setMinimumWidth(110)
         btn_epsg.setToolTip(tr("根据输入的 EPSG 编号自动匹配坐标系", "Match a CRS automatically from the EPSG code you enter"))
         btn_epsg.clicked.connect(self.apply_epsg_code)
         epsg_layout.addWidget(self.txt_epsg)
@@ -117,7 +117,7 @@ class ExcelMapAddon(BaseAddon):
         self.txt_y.returnPressed.connect(self.zoom_to_coordinate)
 
         btn_swap = QPushButton("⇄")
-        btn_swap.setFixedWidth(28)
+        btn_swap.setFixedWidth(34)
         btn_swap.setToolTip(tr("一键互换 X 与 Y 坐标（解决经纬度或测绘纵横坐标填反问题）", "Swap the X and Y coordinates in one click (fixes reversed lon/lat or survey northing/easting)"))
         btn_swap.clicked.connect(self.swap_xy)
 
@@ -208,8 +208,8 @@ class ExcelMapAddon(BaseAddon):
         self.excel_txt_file = QLineEdit()
         self.excel_txt_file.setReadOnly(True)
         self.excel_txt_file.setPlaceholderText(tr("选择 Excel 或 CSV 表格...", "Choose an Excel or CSV table..."))
-        btn_excel_browse = QPushButton(tr(" 浏览 ", " Browse "))
-        btn_excel_browse.setFixedWidth(70)
+        btn_excel_browse = QPushButton(tr("浏览", "Browse"))
+        btn_excel_browse.setMinimumWidth(120)
         btn_excel_browse.clicked.connect(self.excel_choose_file)
         file_layout.addWidget(self.excel_txt_file)
         file_layout.addWidget(btn_excel_browse)

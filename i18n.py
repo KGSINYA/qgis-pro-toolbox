@@ -55,9 +55,10 @@ def detect_language():
             saved = str(settings.value(SETTINGS_KEY, "") or "").strip().lower()
             if saved in SUPPORTED:
                 return saved
-            locale = str(settings.value(LOCALE_KEY, "") or "").strip()
-            if locale:
-                return normalize(locale)
+            # QGIS stores the UI locale as e.g. "en_US", "de", "zh_CN".
+            # Only a Chinese locale selects Chinese; everything else is English.
+            locale = str(settings.value(LOCALE_KEY, "en_US") or "en_US").strip()
+            return normalize(locale)
         except Exception as exc:  # nosec B110
             log_ignored("i18n.py:60", exc)
     return LANG_EN
