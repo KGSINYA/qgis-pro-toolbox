@@ -69,6 +69,7 @@ EXCLUDED_DIRS = {
     "docs",  # excluded by default; --with-docs enables it (see collect_files)
     "assets",  # repo-only branding shown by the README, not a runtime asset
     "GIF",     # raw demo recordings; the curated copies live in docs/gifs/
+    "marketing",  # local social-media assets (cover art, post copy), never shipped
     "tests",   # developer smoke tests live in the repository, not in the runtime
 }
 

@@ -57,3 +57,5 @@ symbology-style.db
 qgis-auth.db
 # 原始 GIF 录屏素材：已归档到 docs/gifs/，原始文件夹保留在本地但不入库
 GIF/
+# 小红书等自媒体素材（封面、文案），属于本地运营文件，不入库也不进包
+marketing/
