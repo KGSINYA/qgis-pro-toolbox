@@ -72,6 +72,19 @@ Pro Toolbox 是一个 QGIS 的**微内核工作台**，而不是又一份插件�
 
 ---
 
+## 🖼️ 界面一览
+
+每一个面板都是真实 Dock 页签，不是效果图；截图来自当前 1.2.0 版本。
+
+| | |
+|:---:|:---:|
+| **💾 自动存档**<br><img src="docs/screenshots/zh/01_autosave.png" width="410"> | **🗂️ 图层切换**<br><img src="docs/screenshots/zh/02_layer_switch.png" width="410"> |
+| **✅ 属性质检**<br><img src="docs/screenshots/zh/03_qa_qc.png" width="410"> | **⚡ 快捷输入**<br><img src="docs/screenshots/zh/04_quick_input.png" width="410"> |
+| **📝 Word 报表**<br><img src="docs/screenshots/zh/05_word_report.png" width="410"> | **🧹 影像去黑边**<br><img src="docs/screenshots/zh/06_raster_cleaner.png" width="410"> |
+| **📊 表格转点制图**<br><img src="docs/screenshots/zh/07_table_to_points.png" width="410"> | **✨ 模块工坊**<br><img src="docs/screenshots/zh/08_ai_studio.png" width="410"> |
+
+原图（可放大）在 [`docs/screenshots/zh/`](docs/screenshots/zh/)。
+
 ## 💡 为什么需要它？架构哲学与降维打击
 
 在 AI 辅助编程时代，**任何人都能在几分钟内让大模型写出一个 50 行的 PyQGIS 小工具**。真正困难的已经不是“写工具”，而是“把工具放在哪”：怎么让它跑起来、怎么让二十个小工具不把 QGIS 顶栏塞爆、怎么把它交给同事而不必走一遍打包仪式。

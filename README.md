@@ -72,6 +72,19 @@ Freely reorder tools, toggle global pins (`📌`), and clean up or delete folder
 
 ---
 
+## 🖼️ Interface Gallery
+
+Every panel is a real dock tab, not a mockup. All screenshots are captured from the current 1.2.0 build.
+
+| | |
+|:---:|:---:|
+| **💾 Autosave**<br><img src="docs/screenshots/en/01_autosave.png" width="410"> | **🗂️ Layer switcher**<br><img src="docs/screenshots/en/02_layer_switch.png" width="410"> |
+| **✅ Attribute review**<br><img src="docs/screenshots/en/03_qa_qc.png" width="410"> | **⚡ Quick input**<br><img src="docs/screenshots/en/04_quick_input.png" width="410"> |
+| **📝 Word report**<br><img src="docs/screenshots/en/05_word_report.png" width="410"> | **🧹 Raster / NoData cleaner**<br><img src="docs/screenshots/en/06_raster_cleaner.png" width="410"> |
+| **📊 Table to points**<br><img src="docs/screenshots/en/07_table_to_points.png" width="410"> | **✨ AI module studio**<br><img src="docs/screenshots/en/08_ai_studio.png" width="410"> |
+
+Full-resolution originals live in [`docs/screenshots/en/`](docs/screenshots/en/).
+
 ## 💡 Why Pro Toolbox? Architecture & Philosophy
 
 In the LLM era, **anyone can generate a 50-line PyQGIS tool in minutes**. The hard part is no longer writing the tool — it is *where to put it*: how to make it run, how to keep twenty of them from turning the QGIS toolbar into a junkyard, and how to hand it to a colleague without a packaging ceremony.
