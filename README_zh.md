@@ -15,7 +15,7 @@
 ![Python](https://img.shields.io/badge/Python-3.x-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey?style=flat-square)
 ![PRs](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square)
-![Version](https://img.shields.io/badge/version-1.2.0-orange?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.3.0-orange?style=flat-square)
 
 </div>
 
@@ -74,7 +74,7 @@ Pro Toolbox 是一个 QGIS 的**微内核工作台**，而不是又一份插件�
 
 ## 🖼️ 界面一览
 
-每一个面板都是真实 Dock 页签，不是效果图；截图来自当前 1.2.0 版本。
+每一个面板都是真实 Dock 页签，不是效果图；截图来自当前 1.3.0 版本。
 
 | | |
 |:---:|:---:|
@@ -161,7 +161,7 @@ Pro Toolbox 用的是**物理分类文件夹 + 可拖拽的书签侧栏**，而�
 
 ---
 
-## 🧩 内置微应用（v1.2.0）
+## 🧩 内置微应用（v1.3.0）
 
 | # | 模块 | 做什么 | 差异点 |
 |---|---|---|---|
@@ -263,7 +263,7 @@ class HelloAddon(BaseAddon):
 
 ### 方式 A —— ZIP 安装（推荐）
 
-1. 从 [Releases](https://github.com/KGSINYA/qgis-pro-toolbox/releases) 下载 `pro_toolbox-1.2.0.zip`。
+1. 从 [Releases](https://github.com/KGSINYA/qgis-pro-toolbox/releases) 下载 `pro_toolbox-1.3.0.zip`。
 2. QGIS → **插件 → 管理并安装插件… → 从 ZIP 安装**。
 3. 选择 ZIP、安装、启用 **Pro Toolbox**。
 4. 从 **插件 → Pro Toolbox**（或工具栏按钮）打开。
@@ -290,8 +290,8 @@ git clone https://github.com/KGSINYA/qgis-pro-toolbox.git pro_toolbox
 
 | 包 | 体积 | 内容 |
 |---|---|---|
-| `pro_toolbox-1.2.0.zip` | ≈ 8.4 MB | 插件代码 + 4 个离线 wheel（完整体验） |
-| `pro_toolbox-1.2.0-light.zip` | ≈ 106 KB | 仅插件代码；除 Word 报表外全部立即可用 |
+| `pro_toolbox-1.3.0.zip` | ≈ 8.4 MB | 插件代码 + 4 个离线 wheel（完整体验） |
+| `pro_toolbox-1.3.0-light.zip` | ≈ 115 KB | 仅插件代码；除 Word 报表外全部立即可用 |
 
 ---
 
