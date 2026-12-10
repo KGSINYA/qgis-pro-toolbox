@@ -2,8 +2,8 @@
 name=Pro Toolbox
 qgisMinimumVersion=3.16
 qgisMaximumVersion=3.99
-description=Modular productivity toolbox with drag-and-drop tab management, category bookmarks, external .py hot-mounting and a bilingual UI. Ships with 8 production tools: QA/QC review (F4/F5), autosave, batch map export, Word reports, raster cleaning and an AI module studio. 模块化生产提效工具箱：支持拖拽排序与分类书签、外部 .py 脚本拖入热挂载、中英双语界面；内置属性质检、自动存档、批量出图、Word 报表、影像去黑边与 AI 模块工坊等 8 个模块。
-version=1.3.0
+description=Modular productivity toolbox with drag-and-drop tab management, category bookmarks, external .py hot-mounting and a bilingual UI. Ships with 8 production tools: QA/QC review (F8/F9), autosave, batch map export, Word reports, raster cleaning and NoData-aware VRT mosaicking, and an AI module studio. 模块化生产提效工具箱：支持拖拽排序与分类书签、外部 .py 脚本拖入热挂载、中英双语界面；内置属性质检、自动存档、批量出图、Word 报表、影像去黑边与 VRT 虚拟镶嵌、AI 模块工坊等 8 个模块。
+version=1.3.1
 author=KGSINYA
 email=kgsinya@163.com
 about=Pro Toolbox is an extensible productivity framework for QGIS.
@@ -15,13 +15,13 @@ about=Pro Toolbox is an extensible productivity framework for QGIS.
     - Bilingual and Offline: switch the whole interface, including category folder names, at runtime; all dependencies are bundled as wheels, so no pip and no network are required.
 
     Built-in modules:
-    1. Attribute Review / QA-QC (04_qaqc.py): red/green/purple rule rendering, native yellow highlight, F4/F5 marking, auto-cruise and a live progress dashboard.
-    2. Autosave (01_auto_save.py): timed GeoPackage snapshots with rotation and one-click restore.
-    3. Layer Visibility Cycling (02_layer_switch.py): arrow keys flip through layers inside a group.
-    4. Numpad Macro Input (03_numpad_macro.py): bind numpad keys to repetitive attributes.
+    1. Autosave (01_auto_save.py): timed GeoPackage snapshots with rotation and one-click restore.
+    2. Layer Visibility Cycling (02_layer_switch.py): arrow keys flip through layers inside a group.
+    3. Numpad Macro Input (03_numpad_macro.py): bind numpad keys to repetitive attributes.
+    4. Attribute Review / QA-QC (04_qaqc.py): red/green/purple simple-line outline rendering with a transparent interior (selection only highlights the border), F8 approve / F9 flag, auto-cruise and a live progress dashboard.
     5. Coordinate Jump and Batch Map Export (05_excel_map.py): coordinate entry, table-to-point mapping and batch layout export.
     6. Word Report Generator (06_word_report.py): fill .docx templates with attributes and map images row by row.
-    7. Raster NoData and Black-Border Cleaner (07_raster_cleaner.py): clean imagery edges and resample on the fly.
+    7. Raster Cleaner and VRT Mosaic (07_raster_cleaner.py): remove black borders / NoData and build a NoData-aware VRT mosaic from project layers or a folder, with CRS and band-count pre-flight, optional .ovr pyramids, a background thread and read-only sources.
     8. AI Module Studio (99_module_studio.py): contract prompt, AST pre-check and hot mount for new single-file tools.
 
     Privacy and runtime note:
@@ -39,13 +39,13 @@ about=Pro Toolbox is an extensible productivity framework for QGIS.
     - 双语与离线：整个界面（含分类目录名）可在运行时切换中英文；依赖以 wheel 形式内置，无需 pip、无需联网。
 
     内置模块：
-    1. 属性质检 (04_qaqc.py)：红/绿/紫规则渲染、原生亮黄高亮、F4/F5 标记、自动巡航与实时进度。
-    2. 自动存档 (01_auto_save.py)：定时 GPKG 快照、轮转与一键回溯。
-    3. 图层可见性轮播 (02_layer_switch.py)：方向键切换组内图层。
-    4. 小键盘宏录入 (03_numpad_macro.py)：把重复属性绑定到小键盘。
+    1. 自动存档 (01_auto_save.py)：定时 GPKG 快照、轮转与一键回溯。
+    2. 图层可见性轮播 (02_layer_switch.py)：方向键切换组内图层。
+    3. 小键盘宏录入 (03_numpad_macro.py)：把重复属性绑定到小键盘。
+    4. 属性质检 (04_qaqc.py)：红/绿/紫简单线轮廓渲染（内部透明，选中只高亮边界）、F8 通过 / F9 存疑、自动巡航与实时进度。
     5. 坐标跳转与表格批量出图 (05_excel_map.py)：坐标定位、表格转点、批量套版出图。
     6. Word 模板报表 (06_word_report.py)：把属性与导出图片逐行填入 .docx 模板。
-    7. 影像去黑边与 NoData 清理 (07_raster_cleaner.py)：清理影像边缘并重采样。
+    7. 影像去黑边与 VRT 虚拟镶嵌 (07_raster_cleaner.py)：清理黑边 / NoData，并支持从图层树或文件夹构建无黑边 VRT 镶嵌（CRS 与波段预检、可选 .ovr 金字塔、后台线程、源文件只读）。
     8. AI 模块工坊 (99_module_studio.py)：契约提示词、AST 预检与热挂载。
 
     隐私与运行时说明：
@@ -58,8 +58,9 @@ category=Vector
 icon=icon.png
 experimental=False
 deprecated=False
-changelog=1.3.0
-    1.3.0: Windows taskbar-grouped minimize through WS_EX_APPWINDOW, persisted window geometry, floating/docked state and last active tab, live module search in the navigation bar with an adaptive 3:4 layout against the view combo (the combo stays compact when collapsed, widens its popup to the longest category name, and exposes full names through tooltips), the Alt+T global hotkey to summon, restore or hide the dock, isolated module load failures with a Traceback viewer in the module manager, and JSON export/import of the workspace configuration for team sharing. Fixes: first-click flicker and the need to click twice, restore after minimize, the sidebar title not following language switches, manager sort-weight mismatch, tab memory leaks on category switch and hot reload, unsafe recursive folder deletion (modules are migrated back first, only empty folders are removed, and name conflicts or non-empty folders are blocked), invalid Windows file names and `_` / `.` prefixes, stale navigation fallback, and roughly twice as fast rescanning by merging the duplicate scan passes.
+changelog=1.3.1
+    1.3.1: QA/QC now renders review status with simple-line outline layers (red unreviewed, green approved, purple flagged): the interior stays fully transparent, so selection only highlights the border instead of covering the map, and the outline colour remains configurable. Marking moved to F8 (approve) and F9 (flag) to avoid native QGIS shortcut conflicts and to keep working while the panel is floating. The raster cleaner gained a second tab that builds a NoData-aware VRT mosaic from the project layer tree or a disk folder: GDAL injects the background value and an alpha channel at build time, so overlapping upper tiles no longer cover valid imagery with black edges; a CRS and band-count pre-flight blocks mismatched inputs, optional .ovr external pyramids are supported, the build runs on a background thread with cancel-safe shutdown, and source TIFFs stay read-only.
+        1.3.0: Windows taskbar-grouped minimize through WS_EX_APPWINDOW, persisted window geometry, floating/docked state and last active tab, live module search in the navigation bar with an adaptive 3:4 layout against the view combo (the combo stays compact when collapsed, widens its popup to the longest category name, and exposes full names through tooltips), the Alt+T global hotkey to summon, restore or hide the dock, isolated module load failures with a Traceback viewer in the module manager, and JSON export/import of the workspace configuration for team sharing. Fixes: first-click flicker and the need to click twice, restore after minimize, the sidebar title not following language switches, manager sort-weight mismatch, tab memory leaks on category switch and hot reload, unsafe recursive folder deletion (modules are migrated back first, only empty folders are removed, and name conflicts or non-empty folders are blocked), invalid Windows file names and `_` / `.` prefixes, stale navigation fallback, and roughly twice as fast rescanning by merging the duplicate scan passes.
     1.2.0: drag-and-drop navigation (reorderable main tabs, category bookmarks, manager tree), drop external .py files to install and hot-reload, context menus and system file-manager integration, bilingual category folder mapping with custom "Chinese | English" aliases, and a unified category-plus-pin navigation model that replaces workspace presets while staying backward compatible with existing configuration files. The QA/QC module now exposes three user-configurable status colours (unreviewed / approved / flagged) through a colour dialog and re-applies the rule symbology immediately; the AI Module Studio now builds its contract prompt in the active UI language, with a fully English prompt on English installations. Security: removed subprocess in favour of QDesktopServices, clearing Bandit B404/B603/B607.
     1.1.2: bandit hardening for plugins.qgis.org: every deliberately swallowed exception now records a debug diagnostic through safe_log.log_ignored and is annotated for the mandatory B110 rule; no functional changes.
     1.1.1: positioning refresh: README and plugin metadata rewritten around the micro-kernel workspace philosophy; the QA/QC module gained red/green/purple rule rendering, native yellow highlight, F4/F5 marking, auto-cruise and a live progress dashboard; step-by-step guides added to both READMEs.

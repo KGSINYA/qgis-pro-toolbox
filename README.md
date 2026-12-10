@@ -15,7 +15,7 @@
 ![Python](https://img.shields.io/badge/Python-3.x-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey?style=flat-square)
 ![PRs](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square)
-![Version](https://img.shields.io/badge/version-1.3.0-orange?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.3.1-orange?style=flat-square)
 
 </div>
 
@@ -74,7 +74,7 @@ Freely reorder tools, toggle global pins (`📌`), and clean up or delete folder
 
 ## 🖼️ Interface Gallery
 
-Every panel is a real dock tab, not a mockup. All screenshots are captured from the current 1.3.0 build.
+Every panel is a real dock tab, not a mockup. All screenshots are captured from the current 1.3.1 build.
 
 | | |
 |:---:|:---:|
@@ -97,7 +97,7 @@ That is the problem this project solves. Not "more tools", but **a container for
 |---|---|---|---|---|
 | **Unit of composition** | A whole plugin: folder, `__init__.py`, `metadata.txt`, icon, registration, restart | A Processing algorithm: run-and-forget dialog, no persistent UI | The entire QGIS state: plugins, toolbars, settings, **a new process** | **A single `.py` micro-app**: inherit `BaseAddon`, drop it in, rescan |
 | **Cost to add one 50-line tool** | Scaffolding + metadata + ZIP + restart + re-enable; 20 tools = 20 toolbar entries and a slower startup | Write a script, wrap an algorithm; still no dock, no hotkeys | Not applicable (profiles switch whole environments) | **One file, zero boilerplate, a tab in the shared dock, no restart** |
-| **UI & human-computer interaction** | Each plugin owns its dock/toolbar; duplication everywhere | Modal dialog; cannot stay on screen, listen for global keys, or react to live canvas selection | None (pure environment switch) | **Persistent dock**: global hotkeys (`F4`/`F5`), live canvas selection, progress dashboard, map tools, inline forms |
+| **UI & human-computer interaction** | Each plugin owns its dock/toolbar; duplication everywhere | Modal dialog; cannot stay on screen, listen for global keys, or react to live canvas selection | None (pure environment switch) | **Persistent dock**: global hotkeys (`F8`/`F9`), live canvas selection, progress dashboard, map tools, inline forms |
 | **Per-project composition & hot reload** | Enable/disable whole plugins; effectively a restart | Not applicable | Switching profile restarts QGIS and drops shared context | **Category bookmarks + global pin**: drag modules into per-workflow folders, pin the ones that must always be visible; hot reload in place, no restart |
 
 ### 1. Beyond the Plugin Manager — the Single-File Micro-App Protocol
@@ -128,9 +128,9 @@ Drop `08_hello.py` into `addons/`, click **Rescan & Reload**, and the tool appea
 
 ### 2. Beyond Processing — the Interactive Dock Container
 
-Processing is excellent at **batch, run-and-forget** work. It is structurally unable to be a high-frequency review console: an algorithm dialog cannot stay on screen, listen for `F4` while the user pans the canvas, keep a yellow highlight on the current polygon, or update a live "approved / flagged / remaining" dashboard.
+Processing is excellent at **batch, run-and-forget** work. It is structurally unable to be a high-frequency review console: an algorithm dialog cannot stay on screen, listen for `F8` while the user pans the canvas, keep a yellow highlight on the current polygon, or update a live "approved / flagged / remaining" dashboard.
 
-Pro Toolbox is built for the opposite workload: **human-in-the-loop, keyboard-first, canvas-coupled**. The bundled QA/QC micro-app is the proof: one hand on `F4` / `F5`, the next unreviewed feature auto-selected and zoomed, red/green/purple status rendering behind it, and a progress bar that moves while you work.
+Pro Toolbox is built for the opposite workload: **human-in-the-loop, keyboard-first, canvas-coupled**. The bundled QA/QC micro-app is the proof: one hand on `F8` / `F9`, the next unreviewed feature auto-selected and zoomed, red/green/purple outline rendering around it, and a progress bar that moves while you work.
 
 ### 3. Beyond User Profiles — Category Bookmarks and Drag-and-Drop
 
@@ -161,17 +161,17 @@ Distribution is equally flat: a micro-app is **one `.py` file**. Send it in a ch
 
 ---
 
-## 🧩 Built-in micro-apps (v1.3.0)
+## 🧩 Built-in micro-apps (v1.3.1)
 
 | # | Module | What it does | Why it is different |
 |---|---|---|---|
 | 01 | 💾 **Auto-save** | Timed GPKG snapshots of every layer you are editing; rotation keeps the last *N*; one-click restore; batch export to Shapefile | Crash-proof by design; snapshots are plain GPKG you can open anywhere |
 | 02 | 🗂️ **Layer switcher** | `←` / `→` cycles layer visibility inside a named group, with an on-screen hint | Keyboard-only comparison workflow; no mouse trips to the layer tree |
 | 03 | ⚡ **Quick input** | Numpad hotkeys inject configured text via the Win32 hotkey API (`SendInput`, Unicode) | Works while the map canvas has focus; never fights QGIS shortcuts; Windows-only |
-| 04 | ✅ **Attribute review (QA/QC)** | Creates `QA_Status`; paints the layer with a **rule renderer — red = unreviewed, green = approved, purple = flagged**; `F4` approve / `F5` flag; the next unreviewed feature is auto-selected, zoomed (with a 20% buffer) and kept under QGIS' native **bright-yellow highlight**; live progress dashboard; previous / next / reset; colours editable | A one-hand review console: mark, jump, see progress — no dialogs, no layer reload |
+| 04 | ✅ **Attribute review (QA/QC)** | Creates `QA_Status`; paints each feature with a **simple-line outline — red = unreviewed, green = approved, purple = flagged**. The interior stays fully transparent, so selecting features only highlights the border instead of covering the basemap; `F8` approve / `F9` flag; the next unreviewed feature is auto-selected and zoomed (20% buffer); live progress dashboard; previous / next / reset; outline colours editable | A one-hand review console: mark, jump, see progress — no dialogs, no layer reload |
 | 05 | 📊 **Table to points** | Coordinate jump (decimal & DMS, swapped lat/lon correction, EPSG presets), pick-on-canvas, then map Excel/CSV rows to points, optional Shapefile export, batch map export at 96/150/300 DPI | Combines coordinate tools and batch cartography in one panel |
 | 06 | 📝 **Word report** | Reads headers from an existing `.docx` table, lets you map each column to a field or an image, then fills one row per feature | Template-driven, not a fixed report; python-docx and lxml ship as offline wheels |
-| 07 | 🖼️ **Raster NoData cleaner** | Removes black borders / NoData, exact RGB transparency, auto-watch newly added rasters, resampling, contrast stretch, opacity | Built for scanned imagery and tiled exports, not only single files |
+| 07 | 🖼️ **Raster cleaner & VRT mosaic** | **Tab 1**: removes black borders / NoData, exact RGB transparency, auto-watch newly added rasters, resampling, contrast stretch, opacity. **Tab 2**: builds a NoData-aware **VRT mosaic** from project layers or a folder — GDAL injects the background value + alpha at build time (no black overlap), CRS/band-count pre-flight, optional `.ovr` pyramids, background thread, sources read-only |
 | 99 | ✨ **AI Module Studio** | Contract prompt → external LLM → AST pre-check → write to `addons/` → hot mount | The only "AI feature" that produces a **persistent QGIS tab**, not a chat window |
 | — | 🧩 **Template** | `addons/_template_addon.py`, skipped by the loader | Copy it to start a new micro-app in 15 lines |
 
@@ -263,7 +263,7 @@ Rules of the contract: keep `title`, `order`, `setup_ui(parent_widget)`, `unload
 
 ### Option A — install from ZIP (recommended)
 
-1. Download `pro_toolbox-1.3.0.zip` from [Releases](https://github.com/KGSINYA/qgis-pro-toolbox/releases).
+1. Download `pro_toolbox-1.3.1.zip` from [Releases](https://github.com/KGSINYA/qgis-pro-toolbox/releases).
 2. QGIS → **Plugins → Manage and Install Plugins… → Install from ZIP**.
 3. Select the ZIP, install, enable **Pro Toolbox**.
 4. Open it from **Plugins → Pro Toolbox** (or the toolbar button).
@@ -290,8 +290,8 @@ Then enable it in the Plugin Manager and click **Rescan & Reload**.
 
 | Package | Size | Contents |
 |---|---|---|
-| `pro_toolbox-1.3.0.zip` | ≈ 8.4 MB | Plugin code + 4 offline wheels (the full experience) |
-| `pro_toolbox-1.3.0-light.zip` | ≈ 115 KB | Plugin code only; everything except Word reports works immediately |
+| `pro_toolbox-1.3.1.zip` | ≈ 8.0 MB | Plugin code + 4 offline wheels (the full experience) |
+| `pro_toolbox-1.3.1-light.zip` | ≈ 123 KB | Plugin code only; everything except Word reports works immediately |
 
 ---
 
@@ -321,8 +321,8 @@ The other seven micro-apps never touch `libs/`.
 | Key | Module | Action |
 |---|---|---|
 | `←` / `→` | 02 Layer switcher | Cycle visibility inside the selected layer group |
-| `F4` | 04 QA/QC | Mark the current feature **approved (green)** and cruise to the next unreviewed one |
-| `F5` | 04 QA/QC | Mark the current feature **flagged (purple)** and cruise on |
+| `F8` | 04 QA/QC | Mark the current feature **approved (green)** and cruise to the next unreviewed one |
+| `F9` | 04 QA/QC | Mark the current feature **flagged (purple)** and cruise on |
 | Numpad keys | 03 Quick input | Inject the configured macro text (Windows only) |
 
 QA/QC navigation also has **⬅️ Previous**, **⏭️ Next unreviewed** and **🔄 Reset (0)** buttons, plus a zoom-to-feature / pan-to-center mode switch.
@@ -362,11 +362,11 @@ Typical setups:
 2. Copy the prompt to DeepSeek / ChatGPT, then paste the returned single-file code back into the studio.
 3. Click **Pre-check & install**: after the AST check passes, the file is written to `addons/` and hot-mounted — no restart.
 
-### Guide 3 — Remove black borders from imagery (07)
+### Guide 3 — Clean black borders and mosaic imagery (07)
 
-1. Open **07 · Raster NoData cleaner** and pick the target raster (or enable **auto-watch newly added rasters**).
-2. Choose *write 0/255 into NoData* or *exact RGB transparency*; enable smooth resampling / contrast stretch if needed.
-3. Click **Apply**. Test on a copy first — review the output against your original imagery.
+1. Open **07 · Raster cleaner & VRT**. On **Tab 1**, pick the target raster (or enable **auto-watch newly added rasters**), choose *write 0/255 into NoData* or *exact RGB transparency*, then apply.
+2. On **Tab 2 (VRT mosaic)**, choose project rasters or a disk folder, set the background value, optionally enable **alpha** and **.ovr pyramids**, then build. CRS and band count are pre-checked, only a `.vrt` is written (sources stay read-only), and the result loads with bilinear resampling.
+3. Test on a copy first — review the output against your original imagery.
 
 ---
 
