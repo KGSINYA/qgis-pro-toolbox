@@ -45,7 +45,7 @@ class QaqcAddon(BaseAddon):
         super().__init__(iface, dock_widget, plugin_dir)
         self.qaqc_target_layer_id = None
         self.history_ids = []
-        self._pass_key = "F8"
+        self._approve_key = "F8"
         self._flag_key = "F9"
 
         # 默认状态配色：未审(警示红)、已通过(翡翠绿)、存疑待改(醒目紫)
@@ -79,7 +79,7 @@ class QaqcAddon(BaseAddon):
             context=Qt.ApplicationShortcut,
             enabled=False,
         )
-        self._pass_key = self.shortcut_key_text("qa_pass", "F8")
+        self._approve_key = self.shortcut_key_text("qa_pass", "F8")
         self._flag_key = self.shortcut_key_text("qa_flag", "F9")
 
         layout = QVBoxLayout(parent_widget)
@@ -145,9 +145,9 @@ class QaqcAddon(BaseAddon):
 
         hotkey_info = QLabel(
             tr(
-                f"⌨️ <b>固定快捷键：</b> 按 <b><font color='#28CD41'>{self._pass_key}</font></b> 标记【合格通过(1)】 ｜ 按 <b><font color='#AF52DE'>{self._flag_key}</font></b> 标记【存疑待改(2)】<br>"
+                f"⌨️ <b>固定快捷键：</b> 按 <b><font color='#28CD41'>{self._approve_key}</font></b> 标记【合格通过(1)】 ｜ 按 <b><font color='#AF52DE'>{self._flag_key}</font></b> 标记【存疑待改(2)】<br>"
                 "💡 <i>图层采用 <b>轮廓：简单线</b> 渲染，选中时仅高亮边界轮廓，内部完全透明不遮挡底图。</i>",
-                f"⌨️ <b>Fixed Hotkeys:</b> Press <b><font color='#28CD41'>{self._pass_key}</font></b> = Approve(1) ｜ Press <b><font color='#AF52DE'>{self._flag_key}</font></b> = Flag(2)<br>"
+                f"⌨️ <b>Fixed Hotkeys:</b> Press <b><font color='#28CD41'>{self._approve_key}</font></b> = Approve(1) ｜ Press <b><font color='#AF52DE'>{self._flag_key}</font></b> = Flag(2)<br>"
                 "💡 <i>Rendered with <b>Outline: Simple Line</b> so selection only highlights the border.</i>",
             )
         )
@@ -195,8 +195,8 @@ class QaqcAddon(BaseAddon):
         # ==================== 5. 启动审查主按钮 & 手动操控栏 ====================
         self.qaqc_start_btn = QPushButton(
             tr(
-                f"4. ▶ 启动高速审查任务 ({self._pass_key}通过 / {self._flag_key}存疑)",
-                f"4. ▶ Start High-Speed Review ({self._pass_key} / {self._flag_key})",
+                f"4. ▶ 启动高速审查任务 ({self._approve_key}通过 / {self._flag_key}存疑)",
+                f"4. ▶ Start High-Speed Review ({self._approve_key} / {self._flag_key})",
             )
         )
         self.qaqc_start_btn.setCheckable(True)
@@ -473,8 +473,8 @@ class QaqcAddon(BaseAddon):
             )
             self.qaqc_status_label.setText(
                 tr(
-                    f"🟢 运行中: [{self._pass_key}] 标记通过 ｜ [{self._flag_key}] 标记存疑 ｜ 简单线轮廓无遮挡",
-                    f"🟢 Running: [{self._pass_key}] = Approve ｜ [{self._flag_key}] = Flag ｜ Simple line outline",
+                    f"🟢 运行中: [{self._approve_key}] 标记通过 ｜ [{self._flag_key}] 标记存疑 ｜ 简单线轮廓无遮挡",
+                    f"🟢 Running: [{self._approve_key}] = Approve ｜ [{self._flag_key}] = Flag ｜ Simple line outline",
                 )
             )
             self.qaqc_status_label.setStyleSheet("color: #0066CC; font-weight: bold;")
@@ -492,8 +492,8 @@ class QaqcAddon(BaseAddon):
 
             self.qaqc_start_btn.setText(
                 tr(
-                    f"4. ▶ 启动高速审查任务 ({self._pass_key}通过 / {self._flag_key}存疑)",
-                    f"4. ▶ Start High-Speed Review ({self._pass_key} / {self._flag_key})",
+                    f"4. ▶ 启动高速审查任务 ({self._approve_key}通过 / {self._flag_key}存疑)",
+                    f"4. ▶ Start High-Speed Review ({self._approve_key} / {self._flag_key})",
                 )
             )
             self.qaqc_start_btn.setStyleSheet(
