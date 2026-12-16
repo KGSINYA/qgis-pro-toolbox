@@ -94,6 +94,12 @@ class HotkeyThread(QThread):
 class NumpadMacroAddon(BaseAddon):
     title = tr("⚡ 快捷输入", "⚡ Quick Input")
     order = 3
+    # System-wide RegisterHotKey hooks, not QShortcut objects: shown read-only in
+    # the shortcut settings dialog because they bypass Qt's shortcut system.
+    shortcut_info = [
+        {"id": f"numpad_{i}", "label": tr(f"小键盘 {i} 输出", f"Numpad {i} output"), "key": f"Num+{i}"}
+        for i in range(1, 6)
+    ]
     # Hide this addon entirely on non-Windows platforms (the host filters on _is_pro_addon)
     _is_pro_addon = IS_WINDOWS
 

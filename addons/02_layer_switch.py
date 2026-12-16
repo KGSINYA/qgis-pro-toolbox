@@ -1,7 +1,6 @@
 # -*- coding: utf-8 -*-
 from qgis.PyQt.QtCore import Qt
-from qgis.PyQt.QtGui import QKeySequence
-from qgis.PyQt.QtWidgets import QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QComboBox, QShortcut
+from qgis.PyQt.QtWidgets import QVBoxLayout, QHBoxLayout, QPushButton, QLabel, QComboBox
 from qgis.core import QgsProject, Qgis
 
 from base_addon import BaseAddon, tr
@@ -13,14 +12,31 @@ class LayerSwitchAddon(BaseAddon):
     def __init__(self, iface, dock_widget, plugin_dir):
         super().__init__(iface, dock_widget, plugin_dir)
         self.ls_is_active = False
-        self.ls_sc_left = None
-        self.ls_sc_right = None
 
     def unload(self):
         if self.ls_is_active:
             self.ls_toggle_status()
 
     def setup_ui(self, parent_widget):
+        # Registered up-front but disabled until the user turns the service on.
+        # Keys can be rebound in the shortcut settings dialog.
+        self.register_shortcut(
+            "prev_layer",
+            tr("上一图层", "Previous layer"),
+            "Left",
+            lambda: self.ls_switch_layer("prev"),
+            context=Qt.ApplicationShortcut,
+            enabled=False,
+        )
+        self.register_shortcut(
+            "next_layer",
+            tr("下一图层", "Next layer"),
+            "Right",
+            lambda: self.ls_switch_layer("next"),
+            context=Qt.ApplicationShortcut,
+            enabled=False,
+        )
+
         layout = QVBoxLayout(parent_widget)
 
         group_layout = QHBoxLayout()
@@ -37,7 +53,12 @@ class LayerSwitchAddon(BaseAddon):
 
         layout.addLayout(group_layout)
 
-        tips = QLabel(tr("快捷键: 【左方向键】上一张 / 【右方向键】下一张\n(注意: 开启后属性表内将无法使用左右键移动光标)", "Shortcuts: [Left arrow] previous / [Right arrow] next\n(Note: while enabled, arrow keys won't move the attribute table cursor)"))
+        prev_key = self.shortcut_key_text("prev_layer", "Left")
+        next_key = self.shortcut_key_text("next_layer", "Right")
+        tips = QLabel(tr(
+            f"快捷键: 【{prev_key}】上一张 / 【{next_key}】下一张\n(注意: 开启后属性表内将无法使用左右键移动光标)",
+            f"Shortcuts: [{prev_key}] previous / [{next_key}] next\n(Note: while enabled, arrow keys won't move the attribute table cursor)",
+        ))
         tips.setStyleSheet("color: gray; font-size: 11px;")
         layout.addWidget(tips)
 
@@ -59,31 +80,16 @@ class LayerSwitchAddon(BaseAddon):
             self.group_combo.setCurrentText(tr("影像对比", "Image comparison"))
 
     def ls_toggle_status(self):
+        self.ls_is_active = not self.ls_is_active
+        self.set_shortcut_enabled("prev_layer", self.ls_is_active)
+        self.set_shortcut_enabled("next_layer", self.ls_is_active)
+
         if self.ls_is_active:
-            if self.ls_sc_left:
-                self.ls_sc_left.setEnabled(False)
-                self.ls_sc_left.deleteLater()
-            if self.ls_sc_right:
-                self.ls_sc_right.setEnabled(False)
-                self.ls_sc_right.deleteLater()
-            self.ls_sc_left = None
-            self.ls_sc_right = None
-
-            self.ls_is_active = False
-            self.btn_ls_toggle.setText(tr("🟩 点击开启快捷键 (当前: 关)", "🟩 Enable shortcuts (currently off)"))
-            self.btn_ls_toggle.setStyleSheet("font-weight: bold;")
-        else:
-            self.ls_sc_left = QShortcut(QKeySequence(Qt.Key_Left), self.iface.mainWindow())
-            self.ls_sc_left.setContext(Qt.ApplicationShortcut)
-            self.ls_sc_left.activated.connect(lambda: self.ls_switch_layer("prev"))
-
-            self.ls_sc_right = QShortcut(QKeySequence(Qt.Key_Right), self.iface.mainWindow())
-            self.ls_sc_right.setContext(Qt.ApplicationShortcut)
-            self.ls_sc_right.activated.connect(lambda: self.ls_switch_layer("next"))
-
-            self.ls_is_active = True
             self.btn_ls_toggle.setText(tr("🟦 点击关闭快捷键 (当前: 开)", "🟦 Disable shortcuts (currently on)"))
             self.btn_ls_toggle.setStyleSheet("background-color: #c8e6c9; color: #2e7d32; font-weight: bold;")
+        else:
+            self.btn_ls_toggle.setText(tr("🟩 点击开启快捷键 (当前: 关)", "🟩 Enable shortcuts (currently off)"))
+            self.btn_ls_toggle.setStyleSheet("font-weight: bold;")
 
     def ls_switch_layer(self, direction):
         group_name = self.group_combo.currentText()

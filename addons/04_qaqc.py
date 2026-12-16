@@ -1,7 +1,7 @@
 # -*- coding: utf-8 -*-
 from qgis.PyQt import sip
 from qgis.PyQt.QtCore import Qt, QVariant
-from qgis.PyQt.QtGui import QColor, QKeySequence
+from qgis.PyQt.QtGui import QColor
 from qgis.PyQt.QtWidgets import (
     QColorDialog,
     QComboBox,
@@ -11,7 +11,6 @@ from qgis.PyQt.QtWidgets import (
     QLabel,
     QProgressBar,
     QPushButton,
-    QShortcut,
     QVBoxLayout,
 )
 from qgis.core import (
@@ -27,7 +26,6 @@ from qgis.core import (
 )
 
 from base_addon import BaseAddon, tr
-from safe_log import log_ignored
 
 def _is_valid_layer(layer) -> bool:
     if layer is None:
@@ -45,10 +43,10 @@ class QaqcAddon(BaseAddon):
 
     def __init__(self, iface, dock_widget, plugin_dir):
         super().__init__(iface, dock_widget, plugin_dir)
-        self.qaqc_shortcut_pass = None
-        self.qaqc_shortcut_flag = None
         self.qaqc_target_layer_id = None
         self.history_ids = []
+        self._pass_key = "F8"
+        self._flag_key = "F9"
 
         # 默认状态配色：未审(警示红)、已通过(翡翠绿)、存疑待改(醒目紫)
         self.color_unreviewed = QColor("#FF3B30")
@@ -59,17 +57,31 @@ class QaqcAddon(BaseAddon):
         self._clear_shortcuts()
 
     def _clear_shortcuts(self):
-        for attr in ("qaqc_shortcut_pass", "qaqc_shortcut_flag"):
-            sc = getattr(self, attr, None)
-            if sc is not None:
-                try:
-                    sc.setEnabled(False)
-                    sc.deleteLater()
-                except Exception as exc:  # nosec B110
-                    log_ignored("addons/04_qaqc.py:clear_shortcuts", exc)
-                setattr(self, attr, None)
+        """Disable (not delete) the review hotkeys; main.py clears them on unmount."""
+        self.set_shortcut_enabled("qa_pass", False)
+        self.set_shortcut_enabled("qa_flag", False)
 
     def setup_ui(self, parent_widget):
+        # Registered disabled; enabled while a review task runs.
+        self.register_shortcut(
+            "qa_pass",
+            tr("标记通过(1)", "Approve (1)"),
+            "F8",
+            lambda: self.qaqc_run_logic(status_val=1),
+            context=Qt.ApplicationShortcut,
+            enabled=False,
+        )
+        self.register_shortcut(
+            "qa_flag",
+            tr("标记存疑(2)", "Flag (2)"),
+            "F9",
+            lambda: self.qaqc_run_logic(status_val=2),
+            context=Qt.ApplicationShortcut,
+            enabled=False,
+        )
+        self._pass_key = self.shortcut_key_text("qa_pass", "F8")
+        self._flag_key = self.shortcut_key_text("qa_flag", "F9")
+
         layout = QVBoxLayout(parent_widget)
         layout.setSpacing(6)
 
@@ -133,9 +145,9 @@ class QaqcAddon(BaseAddon):
 
         hotkey_info = QLabel(
             tr(
-                "⌨️ <b>固定快捷键：</b> 按 <b><font color='#28CD41'>F8</font></b> 标记【合格通过(1)】 ｜ 按 <b><font color='#AF52DE'>F9</font></b> 标记【存疑待改(2)】<br>"
+                f"⌨️ <b>固定快捷键：</b> 按 <b><font color='#28CD41'>{self._pass_key}</font></b> 标记【合格通过(1)】 ｜ 按 <b><font color='#AF52DE'>{self._flag_key}</font></b> 标记【存疑待改(2)】<br>"
                 "💡 <i>图层采用 <b>轮廓：简单线</b> 渲染，选中时仅高亮边界轮廓，内部完全透明不遮挡底图。</i>",
-                "⌨️ <b>Fixed Hotkeys:</b> Press <b><font color='#28CD41'>F8</font></b> = Approve(1) ｜ Press <b><font color='#AF52DE'>F9</font></b> = Flag(2)<br>"
+                f"⌨️ <b>Fixed Hotkeys:</b> Press <b><font color='#28CD41'>{self._pass_key}</font></b> = Approve(1) ｜ Press <b><font color='#AF52DE'>{self._flag_key}</font></b> = Flag(2)<br>"
                 "💡 <i>Rendered with <b>Outline: Simple Line</b> so selection only highlights the border.</i>",
             )
         )
@@ -182,7 +194,10 @@ class QaqcAddon(BaseAddon):
 
         # ==================== 5. 启动审查主按钮 & 手动操控栏 ====================
         self.qaqc_start_btn = QPushButton(
-            tr("4. ▶ 启动高速审查任务 (F8通过 / F9存疑)", "4. ▶ Start High-Speed Review (F8 / F9)")
+            tr(
+                f"4. ▶ 启动高速审查任务 ({self._pass_key}通过 / {self._flag_key}存疑)",
+                f"4. ▶ Start High-Speed Review ({self._pass_key} / {self._flag_key})",
+            )
         )
         self.qaqc_start_btn.setCheckable(True)
         self.qaqc_start_btn.setStyleSheet(
@@ -449,13 +464,8 @@ class QaqcAddon(BaseAddon):
 
             self._clear_shortcuts()
 
-            self.qaqc_shortcut_pass = QShortcut(QKeySequence("F8"), self.iface.mainWindow())
-            self.qaqc_shortcut_pass.setContext(Qt.ApplicationShortcut)
-            self.qaqc_shortcut_pass.activated.connect(lambda: self.qaqc_run_logic(status_val=1))
-
-            self.qaqc_shortcut_flag = QShortcut(QKeySequence("F9"), self.iface.mainWindow())
-            self.qaqc_shortcut_flag.setContext(Qt.ApplicationShortcut)
-            self.qaqc_shortcut_flag.activated.connect(lambda: self.qaqc_run_logic(status_val=2))
+            self.set_shortcut_enabled("qa_pass", True)
+            self.set_shortcut_enabled("qa_flag", True)
 
             self.qaqc_start_btn.setText(tr("4. ⏹ 停止审查任务", "4. ⏹ Stop Review Task"))
             self.qaqc_start_btn.setStyleSheet(
@@ -463,8 +473,8 @@ class QaqcAddon(BaseAddon):
             )
             self.qaqc_status_label.setText(
                 tr(
-                    "🟢 运行中: [F8] 标记通过 ｜ [F9] 标记存疑 ｜ 简单线轮廓无遮挡",
-                    "🟢 Running: [F8] = Approve ｜ [F9] = Flag ｜ Simple line outline",
+                    f"🟢 运行中: [{self._pass_key}] 标记通过 ｜ [{self._flag_key}] 标记存疑 ｜ 简单线轮廓无遮挡",
+                    f"🟢 Running: [{self._pass_key}] = Approve ｜ [{self._flag_key}] = Flag ｜ Simple line outline",
                 )
             )
             self.qaqc_status_label.setStyleSheet("color: #0066CC; font-weight: bold;")
@@ -481,7 +491,10 @@ class QaqcAddon(BaseAddon):
             self.qaqc_target_layer_id = None
 
             self.qaqc_start_btn.setText(
-                tr("4. ▶ 启动高速审查任务 (F8通过 / F9存疑)", "4. ▶ Start High-Speed Review (F8 / F9)")
+                tr(
+                    f"4. ▶ 启动高速审查任务 ({self._pass_key}通过 / {self._flag_key}存疑)",
+                    f"4. ▶ Start High-Speed Review ({self._pass_key} / {self._flag_key})",
+                )
             )
             self.qaqc_start_btn.setStyleSheet(
                 "background-color: #E6FFFB; color: #006D75; font-weight: bold; height: 34px; font-size: 13px;"

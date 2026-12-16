@@ -14,11 +14,12 @@ from qgis.PyQt.QtGui import QColor, QDesktopServices, QDrag, QIcon, QKeySequence
 from qgis.PyQt.QtWidgets import (
     QAbstractItemView, QAction, QComboBox, QDialog, QDockWidget,
     QFileDialog, QFrame, QHBoxLayout, QHeaderView, QInputDialog,
-    QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox,
-    QPushButton, QTabBar, QTabWidget, QTextEdit, QTreeWidget, QTreeWidgetItem,
+    QKeySequenceEdit, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu,
+    QMessageBox, QPushButton, QShortcut, QTabBar, QTabWidget, QTableWidget,
+    QTableWidgetItem, QTextEdit, QToolButton, QTreeWidget, QTreeWidgetItem,
     QVBoxLayout, QWidget,
 )
-from qgis.core import Qgis
+from qgis.core import Qgis, QgsSettings
 
 current_dir = os.path.dirname(__file__)
 if current_dir not in sys.path:
@@ -32,6 +33,11 @@ STUDIO_FILE = "99_module_studio.py"
 MIME_TAB_RELID = "application/x-protoolbox-relid"
 MIME_TREE_RELID = "application/x-protoolbox-tree-relid"
 INVALID_FS_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
+
+# Shortcut overrides are stored per module (rel_id) inside workspace_config.json.
+# The plugin's own toggle action uses this reserved key instead of a rel_id.
+PLUGIN_SHORTCUT_ID = "__plugin__"
+DEFAULT_PLUGIN_SHORTCUT = "Alt+T"
 
 DEFAULT_CATEGORY_FOLDERS = [
     "01_通用核心模块",
@@ -162,28 +168,42 @@ def _apply_windows_taskbar_style(widget):
         log_ignored("main.py:_apply_windows_taskbar_style", exc)
 
 def _ensure_core_modules():
-    global tr, current_language, set_language
+    global tr, current_language, set_language, BaseAddon
     plugin_dir = os.path.abspath(current_dir)
     sys.path[:] = [p for p in sys.path if os.path.abspath(p) != plugin_dir]
     sys.path.insert(0, plugin_dir)
 
-    def _load(name, required_attrs):
+    def _load(name, required_attrs, extra_check=None):
         mod = sys.modules.get(name)
         mod_file = getattr(mod, "__file__", None)
         foreign = mod is not None and (
             not mod_file or os.path.abspath(os.path.dirname(mod_file)) != plugin_dir
         )
         incomplete = mod is not None and any(not hasattr(mod, a) for a in required_attrs)
+        if mod is not None and extra_check is not None:
+            try:
+                incomplete = incomplete or not extra_check(mod)
+            except Exception as exc:
+                log_ignored(f"main.py:_ensure_core_modules:{name}", exc)
+                incomplete = True
         if foreign or incomplete:
             sys.modules.pop(name, None)
             mod = None
         return mod or importlib.import_module(name)
 
     i18n_mod = _load("i18n", ("tr", "current_language", "set_language"))
-    base_mod = _load("base_addon", ("BaseAddon", "tr"))
+    # QGIS keeps top-level helper modules (base_addon/i18n) in sys.modules when a
+    # plugin is reloaded. Older copies miss the shortcut registry, so require the
+    # API marker and the method itself before reusing a cached module.
+    base_mod = _load(
+        "base_addon",
+        ("BaseAddon", "tr", "API_VERSION"),
+        lambda m: hasattr(m.BaseAddon, "register_shortcut"),
+    )
     tr = i18n_mod.tr
     current_language = i18n_mod.current_language
     set_language = i18n_mod.set_language
+    BaseAddon = base_mod.BaseAddon
     return i18n_mod, base_mod
 
 class StatefulDockWidget(QDockWidget):
@@ -589,7 +609,10 @@ class ModuleManagerDialog(QDialog):
         )
         if not path:
             return
-        export_keys = ("pinned_modules", "disabled_modules", "custom_orders", "folder_aliases", "show_left_sidebar")
+        export_keys = (
+            "pinned_modules", "disabled_modules", "custom_orders", "folder_aliases",
+            "shortcut_overrides", "show_left_sidebar",
+        )
         payload = {k: self.plugin.config.get(k) for k in export_keys if k in self.plugin.config}
         try:
             with open(path, "w", encoding="utf-8") as f:
@@ -612,7 +635,10 @@ class ModuleManagerDialog(QDialog):
                 data = json.load(f)
             if not isinstance(data, dict):
                 raise ValueError("Invalid JSON object")
-            for k in ("pinned_modules", "disabled_modules", "custom_orders", "folder_aliases", "show_left_sidebar"):
+            for k in (
+                "pinned_modules", "disabled_modules", "custom_orders", "folder_aliases",
+                "shortcut_overrides", "show_left_sidebar",
+            ):
                 if k in data:
                     self.plugin.config[k] = data[k]
             for folder in self.plugin.config.get("folder_aliases", {}).keys():
@@ -848,6 +874,464 @@ class ModuleManagerDialog(QDialog):
         self.plugin._reload_all()
         self.accept()
 
+def _portable_key(text):
+    """Normalise a key sequence string so two spellings compare equal."""
+    sequence = QKeySequence.fromString(str(text or ""), QKeySequence.PortableText)
+    return sequence.toString(QKeySequence.PortableText)
+
+
+def collect_qgis_shortcuts(main_window, exclude_actions=None):
+    """Return ``{portable_key: label}`` for QGIS actions and configured shortcuts.
+
+    ``exclude_actions`` lets the caller skip the plugin's own actions (and any
+    actions owned by addon widgets) so they are not reported as QGIS conflicts.
+    """
+    excluded = {id(action) for action in (exclude_actions or ()) if action is not None}
+    mapping = {}
+    try:
+        for action in main_window.findChildren(QAction):
+            if id(action) in excluded:
+                continue
+            sequences = action.shortcuts() or [action.shortcut()]
+            for sequence in sequences:
+                if sequence.isEmpty():
+                    continue
+                key = sequence.toString(QKeySequence.PortableText)
+                if not key or key in mapping:
+                    continue
+                label = action.text().replace("&&", "&").replace("&", "").strip()
+                mapping[key] = label or action.objectName() or "QGIS"
+    except Exception as exc:
+        log_ignored("main.py:collect_qgis_shortcuts", exc)
+    try:
+        settings = QgsSettings()
+        for key in settings.allKeys():
+            if not key.startswith("shortcuts/"):
+                continue
+            raw = settings.value(key, "")
+            if not raw:
+                continue
+            portable = _portable_key(raw)
+            if portable and portable not in mapping:
+                mapping[portable] = key.split("/", 1)[-1].replace("_", " ")
+    except Exception as exc:
+        log_ignored("main.py:qgis_shortcut_settings", exc)
+    return mapping
+
+
+def _shortcut_context_label(context):
+    if context == Qt.ApplicationShortcut:
+        return tr("全局", "Global")
+    if context == Qt.WindowShortcut:
+        return tr("窗口", "Window")
+    if context == Qt.WidgetShortcut:
+        return tr("控件", "Widget")
+    return tr("子控件", "Widget+Children")
+
+
+class ShortcutSettingsDialog(QDialog):
+    """List, rebind and conflict-check every shortcut registered by modules."""
+
+    def __init__(self, plugin):
+        super().__init__(plugin.dock_widget)
+        self.plugin = plugin
+        self.setWindowTitle(tr("⌨️ 快捷键设置", "⌨️ Shortcut Settings"))
+        self.resize(900, 620)
+        self._rows = []
+        self._qgis_shortcuts = {}
+        self._reset_all = False
+        self._build_ui()
+        self._reload_rows()
+
+    # ------------------------------------------------------------------
+    # UI
+    # ------------------------------------------------------------------
+    def _build_ui(self):
+        layout = QVBoxLayout(self)
+        layout.setSpacing(8)
+
+        tip = QLabel(
+            tr(
+                "<b>快捷键设置</b><br>"
+                "• 下表列出当前已加载模块注册的快捷键；点击“快捷键”列后直接按新的组合键即可修改。<br>"
+                "• <b style='color:#C62828'>红色</b>表示与 QGIS 自带功能冲突，<b style='color:#F57C00'>橙色</b>表示与其它快捷键重复。<br>"
+                "• 点击快捷键右侧的 <b>✕</b> 可清空并禁用该快捷键；点击“保存并重载”立即生效，配置写入 workspace_config.json。",
+                "<b>Shortcut Settings</b><br>"
+                "• Lists shortcuts registered by currently loaded modules. Click the Shortcut cell and press a new combination.<br>"
+                "• <b style='color:#C62828'>Red</b> = conflicts with a QGIS action, <b style='color:#F57C00'>orange</b> = duplicate shortcut.<br>"
+                "• Click the <b>✕</b> button beside a shortcut to clear and disable it. “Save & Reload” applies changes and stores them in workspace_config.json.",
+            )
+        )
+        tip.setWordWrap(True)
+        tip.setStyleSheet("background:#F3E5F5; color:#4A148C; padding:8px; border:1px solid #CE93D8; border-radius:4px;")
+        layout.addWidget(tip)
+
+        self.table = QTableWidget(0, 5)
+        self.table.setHorizontalHeaderLabels(
+            [
+                tr("模块", "Module"),
+                tr("功能", "Action"),
+                tr("快捷键", "Shortcut"),
+                tr("作用域", "Scope"),
+                tr("状态", "Status"),
+            ]
+        )
+        header = self.table.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeToContents)
+        header.setSectionResizeMode(1, QHeaderView.Stretch)
+        header.setSectionResizeMode(2, QHeaderView.ResizeToContents)
+        header.setSectionResizeMode(3, QHeaderView.ResizeToContents)
+        header.setSectionResizeMode(4, QHeaderView.Stretch)
+        self.table.verticalHeader().setVisible(False)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
+        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
+        layout.addWidget(self.table, 1)
+
+        bar = QHBoxLayout()
+        btn_refresh = QPushButton(tr("🔄 重新扫描", "🔄 Refresh"))
+        btn_refresh.clicked.connect(self._reload_rows)
+        btn_defaults = QPushButton(tr("↺ 恢复默认", "↺ Restore Defaults"))
+        btn_defaults.setToolTip(tr(
+            "清除所有已保存的自定义快捷键（包括当前未加载的模块）",
+            "Clear all saved shortcut overrides, including modules that are not currently loaded",
+        ))
+        btn_defaults.clicked.connect(self._confirm_restore_defaults)
+        bar.addWidget(btn_refresh)
+        bar.addWidget(btn_defaults)
+        bar.addStretch()
+        btn_save = QPushButton(tr("💾 保存并重载", "💾 Save & Reload"))
+        btn_save.setStyleSheet(
+            "QPushButton { background-color:#6A1B9A; color:white; font-weight:bold; padding:6px 16px; border-radius:4px; }"
+        )
+        btn_save.clicked.connect(self._save_and_apply)
+        btn_cancel = QPushButton(tr("取消", "Cancel"))
+        btn_cancel.clicked.connect(self.reject)
+        bar.addWidget(btn_save)
+        bar.addWidget(btn_cancel)
+        layout.addLayout(bar)
+
+    # ------------------------------------------------------------------
+    # Data
+    # ------------------------------------------------------------------
+    def _reload_rows(self):
+        self._reset_all = False
+        raw_rows, owned_actions = self._collect_unregistered_shortcuts()
+        self._qgis_shortcuts = collect_qgis_shortcuts(
+            self.plugin.iface.mainWindow(), exclude_actions=owned_actions
+        )
+        self._rows = []
+
+        for addon, rel_id in zip(self.plugin.loaded_addons, self.plugin.loaded_rel_ids):
+            title = getattr(addon, "title", rel_id)
+            specs = addon.get_shortcut_specs() if hasattr(addon, "get_shortcut_specs") else []
+            for spec in specs:
+                self._rows.append(
+                    {
+                        "kind": "module",
+                        "title": title,
+                        "rel_id": rel_id,
+                        "action_id": spec["action_id"],
+                        "label": spec["label"],
+                        "key": spec["key"],
+                        "default": spec["default"],
+                        "context": spec["context"],
+                        "readonly": False,
+                    }
+                )
+            for info in getattr(addon, "shortcut_info", []) or []:
+                self._rows.append(
+                    {
+                        "kind": "info",
+                        "title": title,
+                        "rel_id": rel_id,
+                        "action_id": info.get("id", ""),
+                        "label": info.get("label", ""),
+                        "key": info.get("key", ""),
+                        "default": info.get("key", ""),
+                        "context": Qt.ApplicationShortcut,
+                        "readonly": True,
+                    }
+                )
+
+        self._rows.append(
+            {
+                "kind": "plugin",
+                "title": "Pro Toolbox",
+                "rel_id": PLUGIN_SHORTCUT_ID,
+                "action_id": "toggle",
+                "label": tr("打开 / 隐藏工具箱", "Toggle the toolbox"),
+                "key": self.plugin.plugin_shortcut_text(),
+                "default": DEFAULT_PLUGIN_SHORTCUT,
+                "context": Qt.ApplicationShortcut,
+                "readonly": False,
+            }
+        )
+
+        self._rows.extend(raw_rows)
+        self._populate_table()
+        self._validate()
+
+    def _collect_unregistered_shortcuts(self):
+        """Surface raw QShortcut/QAction objects that modules created directly.
+
+        Registered shortcuts are skipped.  The returned action list is also
+        passed to :func:`collect_qgis_shortcuts` so module-owned actions are not
+        mistaken for QGIS shortcuts.
+        """
+        registered = set()
+        for addon in self.plugin.loaded_addons:
+            for entry in getattr(addon, "_shortcuts", {}).values():
+                shortcut = entry.get("shortcut")
+                if shortcut is not None:
+                    registered.add(id(shortcut))
+
+        found = []
+        owned_actions = []
+        seen_shortcuts = set()
+        seen_actions = set()
+
+        def scan_widget(widget, title):
+            if widget is None:
+                return
+            try:
+                shortcuts = widget.findChildren(QShortcut)
+            except Exception:
+                shortcuts = []
+            for shortcut in shortcuts:
+                if id(shortcut) in seen_shortcuts:
+                    continue
+                seen_shortcuts.add(id(shortcut))
+                if id(shortcut) in registered:
+                    continue
+                try:
+                    key = shortcut.key().toString(QKeySequence.PortableText)
+                    context = int(shortcut.context())
+                except RuntimeError:
+                    continue
+                if not key:
+                    continue
+                found.append(
+                    {
+                        "kind": "raw_shortcut",
+                        "title": title,
+                        "rel_id": "",
+                        "action_id": "",
+                        "label": tr("未注册快捷键（模块直接创建）", "Unregistered shortcut (created directly)"),
+                        "key": key,
+                        "default": key,
+                        "context": context,
+                        "readonly": True,
+                        "shortcut": shortcut,
+                    }
+                )
+
+            try:
+                actions = widget.findChildren(QAction)
+            except Exception:
+                actions = []
+            for action in actions:
+                if id(action) in seen_actions:
+                    continue
+                seen_actions.add(id(action))
+                owned_actions.append(action)
+                try:
+                    context = int(action.shortcutContext())
+                    sequences = action.shortcuts() or [action.shortcut()]
+                except RuntimeError:
+                    continue
+                for sequence in sequences:
+                    if sequence.isEmpty():
+                        continue
+                    key = sequence.toString(QKeySequence.PortableText)
+                    if not key:
+                        continue
+                    found.append(
+                        {
+                            "kind": "raw_action",
+                            "title": title,
+                            "rel_id": "",
+                            "action_id": "",
+                            "label": tr("未注册快捷键（模块直接创建）", "Unregistered shortcut (created directly)"),
+                            "key": key,
+                            "default": key,
+                            "context": context,
+                            "readonly": True,
+                            "action": action,
+                        }
+                    )
+
+        tabs = getattr(self.plugin, "tabs", None)
+        if tabs is not None:
+            for index in range(tabs.count()):
+                scan_widget(tabs.widget(index), tabs.tabText(index))
+
+        # Window-context shortcuts are often parented to the dock instead of a
+        # tab widget.  Scan the dock after the tabs so the tab title wins.
+        scan_widget(
+            getattr(self.plugin, "dock_widget", None),
+            tr("工具箱（未注册）", "Toolbox (unregistered)"),
+        )
+
+        own_action = getattr(self.plugin, "action", None)
+        if own_action is not None and id(own_action) not in seen_actions:
+            owned_actions.append(own_action)
+        return found, owned_actions
+
+    def _populate_table(self):
+        self.table.setRowCount(0)
+        for row in self._rows:
+            index = self.table.rowCount()
+            self.table.insertRow(index)
+            self.table.setItem(index, 0, QTableWidgetItem(row["title"]))
+            self.table.setItem(index, 1, QTableWidgetItem(row["label"]))
+            cell = QWidget()
+            cell_layout = QHBoxLayout(cell)
+            cell_layout.setContentsMargins(2, 0, 2, 0)
+            cell_layout.setSpacing(2)
+            editor = QKeySequenceEdit()
+            editor.setKeySequence(QKeySequence.fromString(row["key"], QKeySequence.PortableText))
+            clear_btn = QToolButton()
+            clear_btn.setText("✕")
+            clear_btn.setAutoRaise(True)
+            clear_btn.setFixedSize(22, 22)
+            clear_btn.setToolTip(tr("清空（禁用）此快捷键", "Clear (disable) this shortcut"))
+            clear_btn.clicked.connect(lambda _=False, ed=editor: ed.clear())
+            if row["readonly"]:
+                editor.setEnabled(False)
+                clear_btn.setEnabled(False)
+                clear_btn.setVisible(False)
+            default_key = row.get("default") or ""
+            if default_key:
+                editor.setToolTip(tr(f"默认：{default_key}", f"Default: {default_key}"))
+            editor.keySequenceChanged.connect(lambda *_: self._validate())
+            cell_layout.addWidget(editor, 1)
+            cell_layout.addWidget(clear_btn)
+            self.table.setCellWidget(index, 2, cell)
+            self.table.setItem(index, 3, QTableWidgetItem(_shortcut_context_label(row["context"])))
+            status = QLabel()
+            self.table.setCellWidget(index, 4, status)
+            row["editor"] = editor
+            row["clear_button"] = clear_btn
+            row["status_widget"] = status
+
+    # ------------------------------------------------------------------
+    # Validation / actions
+    # ------------------------------------------------------------------
+    def _validate(self):
+        owners = {}
+        for row in self._rows:
+            key = row["editor"].keySequence().toString(QKeySequence.PortableText)
+            row["current"] = key
+            if key:
+                owners.setdefault(key, []).append(row)
+
+        for row in self._rows:
+            key = row.get("current", "")
+            status = row["status_widget"]
+            editor = row["editor"]
+            readonly = row["readonly"]
+            others = [owner for owner in owners.get(key, []) if owner is not row] if key else []
+            if not key:
+                if readonly:
+                    text, color = tr("只读（未设置）", "Read-only (not set)"), "#6B7280"
+                else:
+                    text, color = tr("未设置（已禁用）", "Not set (disabled)"), "#6B7280"
+                editor.setStyleSheet("")
+            else:
+                qgis_label = self._qgis_shortcuts.get(key)
+                if qgis_label:
+                    text = tr(f"与 QGIS 冲突：{qgis_label}", f"Conflicts with QGIS: {qgis_label}")
+                    color = "#C62828"
+                    editor.setStyleSheet("QKeySequenceEdit { border:1px solid #C62828; }")
+                elif others:
+                    same_module = (
+                        bool(row.get("rel_id"))
+                        and all(owner.get("rel_id") == row.get("rel_id") for owner in others)
+                    )
+                    if same_module:
+                        text = tr("本模块内重复", "Duplicate in this module")
+                    else:
+                        text = tr("与其他快捷键重复", "Duplicate shortcut")
+                    color = "#F57C00"
+                    editor.setStyleSheet("QKeySequenceEdit { border:1px solid #F57C00; }")
+                else:
+                    text, color = tr("✓ 正常", "✓ OK"), "#2E7D32"
+                    editor.setStyleSheet("")
+                if readonly:
+                    text = tr(f"只读 · {text}", f"Read-only · {text}")
+                    if color == "#2E7D32":
+                        color = "#6B7280"
+            status.setText(text)
+            status.setStyleSheet(f"color:{color}; font-weight:bold;")
+            status.setToolTip(text)
+
+    def _confirm_restore_defaults(self):
+        reply = QMessageBox.question(
+            self,
+            tr("确认恢复默认", "Restore Defaults"),
+            tr(
+                "确定要将所有快捷键恢复为默认值吗？\n"
+                "这会清除所有已保存的自定义快捷键（包括当前未加载的模块），"
+                "点击“保存并重载”后生效。",
+                "Restore every shortcut to its default?\n"
+                "This clears all saved overrides (including modules not currently loaded). "
+                "Click \"Save & Reload\" to apply.",
+            ),
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No,
+        )
+        if reply == QMessageBox.Yes:
+            self._restore_defaults()
+
+    def _restore_defaults(self):
+        for row in self._rows:
+            if row["readonly"]:
+                continue
+            row["editor"].setKeySequence(QKeySequence.fromString(row["default"], QKeySequence.PortableText))
+        # Saving after this clears overrides for modules that are not loaded
+        # right now as well; a global "restore defaults" should not leave
+        # hidden custom bindings behind.
+        self._reset_all = True
+        self._validate()
+
+    def _save_and_apply(self):
+        overrides = self.plugin.config.get("shortcut_overrides", {})
+        if self._reset_all:
+            new_overrides = {}
+        else:
+            new_overrides = {key: dict(value) for key, value in overrides.items() if isinstance(value, dict)}
+
+        for row in self._rows:
+            if row["readonly"]:
+                continue
+            key = row["editor"].keySequence().toString(QKeySequence.PortableText)
+            if row["kind"] == "plugin":
+                entry = new_overrides.setdefault(PLUGIN_SHORTCUT_ID, {})
+                if key == DEFAULT_PLUGIN_SHORTCUT:
+                    entry.pop("toggle", None)
+                else:
+                    entry["toggle"] = key
+                continue
+
+            rel_id = row["rel_id"]
+            entry = new_overrides.setdefault(rel_id, {})
+            if key == _portable_key(row["default"]):
+                entry.pop(row["action_id"], None)
+            else:
+                entry[row["action_id"]] = key
+            if not entry:
+                new_overrides.pop(rel_id, None)
+
+        if not new_overrides.get(PLUGIN_SHORTCUT_ID):
+            new_overrides.pop(PLUGIN_SHORTCUT_ID, None)
+
+        self.plugin.config["shortcut_overrides"] = new_overrides
+        self.plugin.save_config()
+        self.plugin._apply_plugin_shortcut()
+        self.plugin._reload_all()
+        self.accept()
+
+
 class ProToolboxPlugin:
     """Pro Toolbox 主插件类。"""
 
@@ -872,6 +1356,7 @@ class ProToolboxPlugin:
         self.search_input = None
         self.btn_reload = None
         self.btn_manage = None
+        self.btn_shortcuts = None
         self.btn_sidebar = None
         self.btn_quick_folder = None
         self.ws_combo = None
@@ -909,6 +1394,7 @@ class ProToolboxPlugin:
             "disabled_modules": [],
             "custom_orders": {},
             "folder_aliases": {},
+            "shortcut_overrides": {},
             "last_active_rel_id": "",
             "window_geometry": None,
             "is_floating": True,
@@ -934,6 +1420,8 @@ class ProToolboxPlugin:
             cfg["custom_orders"] = {}
         if not isinstance(cfg.get("folder_aliases"), dict):
             cfg["folder_aliases"] = {}
+        if not isinstance(cfg.get("shortcut_overrides"), dict):
+            cfg["shortcut_overrides"] = {}
 
         self.config = cfg
         self.save_config()
@@ -987,23 +1475,46 @@ class ProToolboxPlugin:
             val = orders.pop(old_rel_id)
             if new_rel_id:
                 orders[new_rel_id] = val
+        shortcuts = self.config.get("shortcut_overrides", {})
+        if old_rel_id in shortcuts:
+            val = shortcuts.pop(old_rel_id)
+            if new_rel_id:
+                shortcuts[new_rel_id] = val
         if self.config.get("last_active_rel_id") == old_rel_id:
             self.config["last_active_rel_id"] = new_rel_id or ""
 
     def _reload_all(self, discovered=None):
         """单次扫描并同步刷新导航栏与模块标签页，避免重复执行模块文件。"""
         discovered = discovered if discovered is not None else self.discover_all_addon_classes()
+        self._apply_plugin_shortcut()
         self.refresh_navigation_ui(discovered=discovered)
         self.load_all_addons(discovered=discovered)
 
+    def plugin_shortcut_text(self):
+        """Return the user-configured shortcut for the plugin toggle action."""
+        overrides = self.config.get("shortcut_overrides", {}).get(PLUGIN_SHORTCUT_ID, {})
+        return str(overrides.get("toggle", DEFAULT_PLUGIN_SHORTCUT))
+
+    def _apply_plugin_shortcut(self):
+        """Refresh the toolbar action label / shortcut from the configuration."""
+        if not self.action:
+            return
+        text = self.plugin_shortcut_text()
+        sequence = QKeySequence.fromString(text, QKeySequence.PortableText) if text else QKeySequence()
+        self.action.setShortcut(sequence)
+        self.action.setText(tr(f"🛠️ Pro Toolbox 生产提效工具箱 ({text})", f"🛠️ Pro Toolbox ({text})"))
+        self.action.setToolTip(
+            tr(f"打开/隐藏 Pro Toolbox 工具箱 (快捷键: {text})", f"Toggle Pro Toolbox (Shortcut: {text})")
+        )
+
     def initGui(self):
+        shortcut_text = self.plugin_shortcut_text()
         self.action = QAction(
-            tr("🛠️ Pro Toolbox 生产提效工具箱 (Alt+T)", "🛠️ Pro Toolbox (Alt+T)"),
+            tr(f"🛠️ Pro Toolbox 生产提效工具箱 ({shortcut_text})", f"🛠️ Pro Toolbox ({shortcut_text})"),
             self.iface.mainWindow(),
         )
         self.action.setIcon(self._plugin_icon())
-        self.action.setShortcut(QKeySequence("Alt+T"))
-        self.action.setToolTip(tr("打开/隐藏 Pro Toolbox 工具箱 (快捷键: Alt+T)", "Toggle Pro Toolbox (Shortcut: Alt+T)"))
+        self._apply_plugin_shortcut()
         self.action.triggered.connect(self.toggle_window)
         self.iface.addPluginToMenu("Pro Toolbox", self.action)
         self.iface.addToolBarIcon(self.action)
@@ -1067,9 +1578,7 @@ class ProToolboxPlugin:
         self.save_config()
 
     def apply_language(self, discovered=None):
-        if self.action:
-            self.action.setText(tr("🛠️ Pro Toolbox 生产提效工具箱 (Alt+T)", "🛠️ Pro Toolbox (Alt+T)"))
-            self.action.setToolTip(tr("打开/隐藏 Pro Toolbox 工具箱 (快捷键: Alt+T)", "Toggle Pro Toolbox (Shortcut: Alt+T)"))
+        self._apply_plugin_shortcut()
         if self.dock_widget:
             self.dock_widget.setWindowTitle(self._dock_title())
         if self.lbl_status:
@@ -1082,6 +1591,8 @@ class ProToolboxPlugin:
             self.sb_title.setText(tr("📑 分类书签", "📑 Category Bookmarks"))
         if self.btn_manage:
             self.btn_manage.setText(tr("⚙️ 模块与分类管理", "⚙️ Module Manager"))
+        if self.btn_shortcuts:
+            self.btn_shortcuts.setText(tr("⌨️ 快捷键设置", "⌨️ Shortcuts"))
         if self.btn_sidebar:
             shown = self.config.get("show_left_sidebar", True)
             self.btn_sidebar.setText(
@@ -1181,6 +1692,13 @@ class ProToolboxPlugin:
         self.btn_manage.setStyleSheet("padding: 4px 10px; font-weight: bold; color: #1565C0;")
         self.btn_manage.clicked.connect(self.open_module_manager)
 
+        self.btn_shortcuts = QPushButton(tr("⌨️ 快捷键设置", "⌨️ Shortcuts"))
+        self.btn_shortcuts.setStyleSheet("padding: 4px 10px; font-weight: bold; color: #6A1B9A;")
+        self.btn_shortcuts.setToolTip(
+            tr("查看并自定义所有模块的快捷键，检测与 QGIS 的冲突", "View and rebind module shortcuts, detect QGIS conflicts")
+        )
+        self.btn_shortcuts.clicked.connect(self.open_shortcut_settings)
+
         self.lang_combo = QComboBox()
         self.lang_combo.addItems(["🌐 English", "🌐 中文界面"])
         self.lang_combo.setCurrentIndex(1 if current_language() == LANG_ZH else 0)
@@ -1192,6 +1710,7 @@ class ProToolboxPlugin:
 
         row1.addWidget(self.btn_reload)
         row1.addWidget(self.btn_manage)
+        row1.addWidget(self.btn_shortcuts)
         row1.addStretch()
         row1.addWidget(self.lbl_status)
         row1.addWidget(self.lang_combo)
@@ -1860,12 +2379,19 @@ class ProToolboxPlugin:
     def open_module_manager(self):
         ModuleManagerDialog(self).exec_()
 
+    def open_shortcut_settings(self):
+        ShortcutSettingsDialog(self).exec_()
+
     def unload_all_addons(self):
         for addon in self.loaded_addons:
             try:
                 addon.unload()
             except Exception as exc:
                 log_ignored(f"main.py:unload:{getattr(addon, 'title', addon)}", exc)
+            try:
+                addon.clear_shortcuts()
+            except Exception as exc:
+                log_ignored(f"main.py:clear_shortcuts:{getattr(addon, 'title', addon)}", exc)
         self.loaded_addons.clear()
         self.loaded_rel_ids.clear()
         if self.tabs is not None:
@@ -1974,6 +2500,9 @@ class ProToolboxPlugin:
             tab_widget = None
             try:
                 addon_instance = cls(self.iface, self.dock_widget, self.plugin_dir)
+                addon_instance.shortcut_overrides = dict(
+                    self.config.get("shortcut_overrides", {}).get(rel_id, {}) or {}
+                )
                 tab_widget = QWidget()
                 addon_instance.setup_ui(tab_widget)
 

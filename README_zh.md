@@ -15,7 +15,7 @@
 ![Python](https://img.shields.io/badge/Python-3.x-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey?style=flat-square)
 ![PRs](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square)
-![Version](https://img.shields.io/badge/version-1.3.1-orange?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.3.2-orange?style=flat-square)
 
 </div>
 
@@ -23,13 +23,13 @@
 
 ## 这是什么
 
-Pro Toolbox 是一个 QGIS 的**微内核工作台**，而不是又一份插件合集。内核（`main.py`）只负责五件事：一个 Dock、一个 Tab 宿主、一个模块加载器、一个双语运行时、一个模块/分类管理器。其余一切——自动存档、质检审查、表格转点、Word 报表、影像去黑边，甚至 AI 模块工坊——都是 `addons/` 下的**独立微应用**，运行时被发现并挂载。
+Pro Toolbox 是一个 QGIS 的**微内核工作台**，而不是又一份插件合集。内核（`main.py`）负责一个 Dock、一个 Tab 宿主、一个模块加载器、一个双语运行时、一个模块/分类管理器，以及一个共享快捷键注册表。其余一切——自动存档、质检审查、表格转点、Word 报表、影像去黑边、分类表快捷填属性，甚至 AI 模块工坊——都是 `addons/` 下的**独立微应用**，运行时被发现并挂载。
 
-结果：8 个生产工具收在一个 Dock 里，按工作流归入可拖拽的分类书签，免重启热插拔；任何会向大模型提需求的 GIS 从业者，都能用一个文件继续扩展它。
+结果：9 个生产工具收在一个 Dock 里，按工作流归入可拖拽的分类书签，免重启热插拔；任何会向大模型提需求的 GIS 从业者，都能用一个文件继续扩展它。
 
 | | |
 |---|---|
-| **内核** | `main.py`——一个 Dock、一个加载器、一个 i18n 运行时、一个分类管理器 |
+| **内核** | `main.py`——一个 Dock、一个加载器、一个 i18n 运行时、一个分类管理器、一个共享快捷键注册表 |
 | **微应用契约** | 继承 `BaseAddon`，设置 `title` / `order`，实现 `setup_ui()` 与 `unload()` |
 | **发现机制** | `addons/*.py` 及一层子文件夹；`_` 开头的文件名会被跳过 |
 | **组合方式** | 分类书签（按工作流）→ 全局置顶 → 拖拽排序 |
@@ -74,7 +74,7 @@ Pro Toolbox 是一个 QGIS 的**微内核工作台**，而不是又一份插件�
 
 ## 🖼️ 界面一览
 
-每一个面板都是真实 Dock 页签，不是效果图；截图来自当前 1.3.1 版本。
+每一个面板都是真实 Dock 页签，不是效果图。
 
 | | |
 |:---:|:---:|
@@ -161,7 +161,7 @@ Pro Toolbox 用的是**物理分类文件夹 + 可拖拽的书签侧栏**，而�
 
 ---
 
-## 🧩 内置微应用（v1.3.1）
+## 🧩 内置微应用（v1.3.2）
 
 | # | 模块 | 做什么 | 差异点 |
 |---|---|---|---|
@@ -172,10 +172,11 @@ Pro Toolbox 用的是**物理分类文件夹 + 可拖拽的书签侧栏**，而�
 | 05 | 📊 **表格转点** | 坐标跳转（十进制与度分秒、经纬填反纠正、EPSG 预设）、图面拾取取点，再把 Excel/CSV 行映射为点；可导出 Shapefile；按 96/150/300 DPI 批量出图 | 坐标工具与批量制图合一 |
 | 06 | 📝 **Word 报表** | 从既有 `.docx` 表格读取表头，让每列映射到字段或图片，再逐要素填一行 | 模板驱动，不是固定报表；python-docx 与 lxml 以离线 wheel 随包 |
 | 07 | 🖼️ **影像去黑边与 VRT** | **Tab 1**：清除黑边 / NoData、精确 RGB 透明、自动监听新加入的栅格、重采样、对比度拉伸、透明度；**Tab 2**：从工程图层或文件夹构建无黑边 **VRT 虚拟镶嵌**——GDAL 构建时注入背景值 + Alpha（重叠区不再被黑边遮挡）、CRS/波段预检、可选 `.ovr` 金字塔、后台线程、源文件只读 |
+| 08 | 🏷️ **快捷填属性** | 导入 CSV/XLSX 分类表，把分类表列映射到图层字段并可按填写组（如默认/前时相/后时相）区分；**批量填选中图形**、**画新图形时自动填**、查错与批量修复、自动对齐其他列、拼音首字母搜索，并可把分类表设为 **QGIS 原生 ValueMap 下拉**；`Alt+1`–`Alt+5` 用最近项，`Alt+Q` 切组 | 一张分类表驱动的属性录入；多列成组，批量修改可一步撤销 |
 | 99 | ✨ **AI 模块工坊** | 契约提示词 → 外部大模型 → AST 预检 → 写入 `addons/` → 热挂载 | 唯一一个产出**持久 QGIS Tab**（而不是聊天窗口）的“AI 功能” |
 | — | 🧩 **模板** | `addons/_template_addon.py`，加载器会跳过 | 复制它，15 行开始写新微应用 |
 
-外加内核 UI：**模块管理器**（启用 / 置顶 / 排序 / 分类文件夹 / 可拖拽树）、左侧**分类书签**、Tab 拖拽排序、右键菜单、运行时**中文 / English** 切换、重新扫描按钮。
+外加内核 UI：**模块管理器**（启用 / 置顶 / 排序 / 分类文件夹 / 可拖拽树）、旁边的 **⌨️ 快捷键设置**窗口、左侧**分类书签**、Tab 拖拽排序、右键菜单、运行时**中文 / English** 切换、重新扫描按钮。
 
 ---
 
@@ -189,6 +190,7 @@ flowchart LR
         I[i18n 运行时<br/>tr zh/en + QSettings]
         W[分类管理器<br/>书签 + 别名]
         M[模块管理器<br/>启用 / 置顶 / 拖拽]
+        K[共享快捷键注册表<br/>+ 设置窗口]
     end
 
     subgraph Modules["addons/ — 微应用"]
@@ -199,6 +201,7 @@ flowchart LR
         A5[05 表格转点]
         A6[06 Word 报表]
         A7[07 影像去黑边]
+        A8[08 快捷填属性]
         A9[99 AI 模块工坊]
         T[_template_addon.py]
     end
@@ -216,6 +219,7 @@ flowchart LR
     M --> S
     W --> S
     L --> I
+    Modules -->|注册快捷键| K
     A6 --> R
     A9 -->|写入新 .py| Modules
 ```
@@ -233,14 +237,14 @@ flowchart LR
 ## ⚡ 3 分钟写出第一个微应用
 
 ```python
-# addons/08_hello.py
+# addons/09_hello.py
 from base_addon import BaseAddon, tr
 from qgis.PyQt.QtWidgets import QLabel, QVBoxLayout
 
 
 class HelloAddon(BaseAddon):
     title = tr("👋 你好模块", "👋 Hello addon")
-    order = 8
+    order = 9
 
     def setup_ui(self, parent):
         layout = QVBoxLayout(parent)
@@ -263,7 +267,7 @@ class HelloAddon(BaseAddon):
 
 ### 方式 A —— ZIP 安装（推荐）
 
-1. 从 [Releases](https://github.com/KGSINYA/qgis-pro-toolbox/releases) 下载 `pro_toolbox-1.3.1.zip`。
+1. 从 [Releases](https://github.com/KGSINYA/qgis-pro-toolbox/releases) 下载 `pro_toolbox-1.3.2.zip`。
 2. QGIS → **插件 → 管理并安装插件… → 从 ZIP 安装**。
 3. 选择 ZIP、安装、启用 **Pro Toolbox**。
 4. 从 **插件 → Pro Toolbox**（或工具栏按钮）打开。
@@ -290,8 +294,8 @@ git clone https://github.com/KGSINYA/qgis-pro-toolbox.git pro_toolbox
 
 | 包 | 体积 | 内容 |
 |---|---|---|
-| `pro_toolbox-1.3.1.zip` | ≈ 8.0 MB | 插件代码 + 4 个离线 wheel（完整体验） |
-| `pro_toolbox-1.3.1-light.zip` | ≈ 123 KB | 仅插件代码；除 Word 报表外全部立即可用 |
+| `pro_toolbox-1.3.2.zip` | ≈ 8.1 MB | 插件代码 + 4 个离线 wheel（完整体验） |
+| `pro_toolbox-1.3.2-light.zip` | ≈ 158 KB | 仅插件代码；除 Word 报表外全部立即可用 |
 
 ---
 
@@ -312,7 +316,7 @@ Python 依赖以 wheel 形式随包，**首次使用时**解压到 `libs/_extrac
 | QGIS 3.40+（Python 3.12） | ✅ 已内置 cp312 wheel |
 | macOS / Linux | ⚠️ 需替换为对应平台的 `lxml` wheel（`pip download lxml --only-binary=:all: --platform <平台> --python-version <版本> -d libs`） |
 
-其余 7 个微应用完全不依赖 `libs/`。
+其余 8 个微应用完全不依赖 `libs/`。
 
 ---
 
@@ -320,10 +324,15 @@ Python 依赖以 wheel 形式随包，**首次使用时**解压到 `libs/_extrac
 
 | 按键 | 模块 | 动作 |
 |---|---|---|
-| `←` / `→` | 02 图层切换 | 在当前图层组内轮播可见性 |
-| `F8` | 04 属性质检 | 标记当前要素**通过（绿色）**，并巡航到下一个未审要素 |
-| `F9` | 04 属性质检 | 标记当前要素**存疑（紫色）**，并继续巡航 |
+| `Alt+T` | Pro Toolbox | 显示 / 隐藏 / 恢复 Dock（可在快捷键设置里改键） |
+| `Alt+1`–`Alt+5` | 08 快捷填属性 | 用当前填写组里最近 5 条之一，填进选中图形 |
+| `Alt+Q` | 08 快捷填属性 | 切换填写组（默认 / 前时相 / 后时相等） |
+| `←` / `→` | 02 图层切换 | 在当前图层组内轮播可见性（需先在 02 面板开启） |
+| `F8` | 04 属性质检 | 标记当前要素**通过（绿色）**，并巡航到下一个未审要素（审查会话进行中生效） |
+| `F9` | 04 属性质检 | 标记当前要素**存疑（紫色）**，并继续巡航（审查会话进行中生效） |
 | 小键盘 | 03 快速录入 | 注入配置好的宏文本（仅 Windows） |
+
+顶栏 **⌨️ 快捷键设置**（模块与分类管理旁边）是一个独立窗口：集中列出当前已加载模块注册的快捷键与插件总开关，实时标出与 QGIS 原生快捷键的冲突和重复，支持点击改键、✕ 清空与 ↺ 恢复默认；模块直接创建的 `QShortcut` / `QAction` 和 03 小键盘热键以只读方式展示。快捷键覆盖写入 `workspace_config.json`。
 
 质检导航还有 **⬅️ 上一个**、**⏭️ 下一个未审**、**🔄 重置 (0)** 三个按钮，以及“缩放至要素 / 平移居中”模式切换。
 
@@ -367,6 +376,12 @@ Python 依赖以 wheel 形式随包，**首次使用时**解压到 `libs/_extrac
 1. 打开 **07 · 影像去黑边与 VRT**。在 **Tab 1** 选择目标栅格（或勾选 **自动监听新导入影像**），选择“把 0/255 写入 NoData”或“精确 RGB 透明”，点应用。
 2. 在 **Tab 2（VRT 虚拟镶嵌）** 选择工程内栅格或硬盘文件夹，设定背景值，按需开启 **Alpha 通道** 与 **.ovr 金字塔**，点构建。构建前会自动预检 CRS 与波段数，只生成 `.vrt`（源 TIF 保持只读），完成后以双线性平滑加载。
 3. 建议先在副本上试一次，并把输出与原图对照检查。
+
+### 教程四：用分类表批量填属性（08）
+
+1. 打开 **08 · 快捷填属性**，导入 CSV/XLSX 分类表（或点 **📄 示例**），再选择要填写的图层。
+2. 检查“分类表的列 → 图层的列”与“填写组”。常见的编号/名称/分类表头会被自动猜出；可以手动加行、删行或调整。
+3. 在列表里选中一条，点 **✅ 填进选中图形**；也可以勾选 **✏️ 画新图形时自动填当前已选项**，或去 **🔍 查错与批量修改** 页查错、修复。点 **📋 设为图层下拉菜单** 可把分类表设为 QGIS 原生 ValueMap 下拉。完整说明：[快捷填属性指南](docs/module08_guide_zh.md)。
 
 ---
 
@@ -422,7 +437,7 @@ Processing 是跑完即走的批处理。这里是常驻、键盘优先、能响
 - 遵守契约（`title`、`order`、`setup_ui`、`unload`），释放你创建的每个 QObject。
 - 所有界面字符串必须 `tr("中文", "English")`；注释与 docstring 使用英文。
 - 不引入网络调用、绝对路径、第三方二进制。
-- 对每个 `.py` 运行 `python -m py_compile`；如条件允许，再跑 `tests/test_plugin_smoke.py`。
+- 对每个 `.py` 运行 `python -m py_compile`；如条件允许，再跑 `tests/test_plugin_smoke.py` 和 `tests/test_shortcuts.py`。
 - 新增模块的 PR 请附一张截图和一行说明。
 
 ---

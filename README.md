@@ -15,7 +15,7 @@
 ![Python](https://img.shields.io/badge/Python-3.x-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey?style=flat-square)
 ![PRs](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square)
-![Version](https://img.shields.io/badge/version-1.3.1-orange?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.3.2-orange?style=flat-square)
 
 </div>
 
@@ -23,13 +23,13 @@
 
 ## What this is
 
-Pro Toolbox is a **micro-kernel workspace** for QGIS, not another plugin bundle. The kernel (`main.py`) owns exactly five things: one dock, a tab host, a module loader, a bilingual runtime, and a module/category manager. Everything else — auto-save, QA/QC review, table-to-point mapping, Word reports, raster cleaning, even the AI module studio — is a **standalone micro-app** under `addons/`, discovered at runtime.
+Pro Toolbox is a **micro-kernel workspace** for QGIS, not another plugin bundle. The kernel (`main.py`) owns one dock, a tab host, a module loader, a bilingual runtime, a module/category manager and a shared shortcut registry. Everything else — auto-save, QA/QC review, table-to-point mapping, Word reports, raster cleaning, lookup-table attribute filling, even the AI module studio — is a **standalone micro-app** under `addons/`, discovered at runtime.
 
-The result: eight production tools in one dock, organized into drag-and-drop category bookmarks, hot-swappable without restarting QGIS, and extensible by any GIS practitioner who can paste a prompt into an LLM.
+The result: nine production tools in one dock, organized into drag-and-drop category bookmarks, hot-swappable without restarting QGIS, and extensible by any GIS practitioner who can paste a prompt into an LLM.
 
 | | |
 |---|---|
-| **Kernel** | `main.py` — one dock, one loader, one i18n runtime, one category manager |
+| **Kernel** | `main.py` — one dock, one loader, one i18n runtime, one category manager, one shortcut registry |
 | **Micro-app contract** | inherit `BaseAddon`, set `title` / `order`, implement `setup_ui()` and `unload()` |
 | **Discovery** | `addons/*.py` plus one level of sub-folders; names starting with `_` are skipped |
 | **Composition** | category bookmarks (per workflow) → global pins → drag-and-drop ordering |
@@ -74,7 +74,7 @@ Freely reorder tools, toggle global pins (`📌`), and clean up or delete folder
 
 ## 🖼️ Interface Gallery
 
-Every panel is a real dock tab, not a mockup. All screenshots are captured from the current 1.3.1 build.
+Every panel is a real dock tab, not a mockup.
 
 | | |
 |:---:|:---:|
@@ -161,7 +161,7 @@ Distribution is equally flat: a micro-app is **one `.py` file**. Send it in a ch
 
 ---
 
-## 🧩 Built-in micro-apps (v1.3.1)
+## 🧩 Built-in micro-apps (v1.3.2)
 
 | # | Module | What it does | Why it is different |
 |---|---|---|---|
@@ -172,10 +172,11 @@ Distribution is equally flat: a micro-app is **one `.py` file**. Send it in a ch
 | 05 | 📊 **Table to points** | Coordinate jump (decimal & DMS, swapped lat/lon correction, EPSG presets), pick-on-canvas, then map Excel/CSV rows to points, optional Shapefile export, batch map export at 96/150/300 DPI | Combines coordinate tools and batch cartography in one panel |
 | 06 | 📝 **Word report** | Reads headers from an existing `.docx` table, lets you map each column to a field or an image, then fills one row per feature | Template-driven, not a fixed report; python-docx and lxml ship as offline wheels |
 | 07 | 🖼️ **Raster cleaner & VRT mosaic** | **Tab 1**: removes black borders / NoData, exact RGB transparency, auto-watch newly added rasters, resampling, contrast stretch, opacity. **Tab 2**: builds a NoData-aware **VRT mosaic** from project layers or a folder — GDAL injects the background value + alpha at build time (no black overlap), CRS/band-count pre-flight, optional `.ovr` pyramids, background thread, sources read-only |
+| 08 | 🏷️ **Quick Fill** | Imports a CSV/XLSX lookup table, maps lookup columns to layer fields in fill groups (e.g. before/after), **batch-fills** selected features or **auto-fills new shapes**, checks and repairs mismatches, aligns companion columns, searches by pinyin initials, and installs **native QGIS ValueMap drop-downs**; `Alt+1`–`Alt+5` recall recent entries and `Alt+Q` switches fill groups | Lookup-table attribute entry with grouped columns; batch operations form a single undo step |
 | 99 | ✨ **AI Module Studio** | Contract prompt → external LLM → AST pre-check → write to `addons/` → hot mount | The only "AI feature" that produces a **persistent QGIS tab**, not a chat window |
 | — | 🧩 **Template** | `addons/_template_addon.py`, skipped by the loader | Copy it to start a new micro-app in 15 lines |
 
-Plus the kernel UI: **Module Manager** (enable / pin / reorder / category folders / drag-and-drop tree), the left **category bookmarks**, drag-and-drop tab reordering, right-click context menus, runtime **中文 / English** switch, and the rescan button.
+Plus the kernel UI: **Module Manager** (enable / pin / reorder / category folders / drag-and-drop tree), the **⌨️ Shortcuts** window beside it, the left **category bookmarks**, drag-and-drop tab reordering, right-click context menus, runtime **中文 / English** switch, and the rescan button.
 
 ---
 
@@ -189,6 +190,7 @@ flowchart LR
         I[i18n runtime<br/>tr zh/en + QSettings]
         W[Category manager<br/>bookmarks + aliases]
         M[Module Manager<br/>enable / pin / drag-and-drop]
+        K[Shared shortcut registry<br/>+ Settings window]
     end
 
     subgraph Modules["addons/ — micro-apps"]
@@ -199,6 +201,7 @@ flowchart LR
         A5[05 table to points]
         A6[06 Word report]
         A7[07 raster cleaner]
+        A8[08 quick fill]
         A9[99 AI module studio]
         T[_template_addon.py]
     end
@@ -216,6 +219,7 @@ flowchart LR
     M --> S
     W --> S
     L --> I
+    Modules -->|register shortcuts| K
     A6 --> R
     A9 -->|writes new .py| Modules
 ```
@@ -233,14 +237,14 @@ flowchart LR
 ## ⚡ Write your first micro-app in 3 minutes
 
 ```python
-# addons/08_hello.py
+# addons/09_hello.py
 from base_addon import BaseAddon, tr
 from qgis.PyQt.QtWidgets import QLabel, QVBoxLayout
 
 
 class HelloAddon(BaseAddon):
     title = tr("👋 你好模块", "👋 Hello addon")
-    order = 8
+    order = 9
 
     def setup_ui(self, parent):
         layout = QVBoxLayout(parent)
@@ -263,7 +267,7 @@ Rules of the contract: keep `title`, `order`, `setup_ui(parent_widget)`, `unload
 
 ### Option A — install from ZIP (recommended)
 
-1. Download `pro_toolbox-1.3.1.zip` from [Releases](https://github.com/KGSINYA/qgis-pro-toolbox/releases).
+1. Download `pro_toolbox-1.3.2.zip` from [Releases](https://github.com/KGSINYA/qgis-pro-toolbox/releases).
 2. QGIS → **Plugins → Manage and Install Plugins… → Install from ZIP**.
 3. Select the ZIP, install, enable **Pro Toolbox**.
 4. Open it from **Plugins → Pro Toolbox** (or the toolbar button).
@@ -290,8 +294,8 @@ Then enable it in the Plugin Manager and click **Rescan & Reload**.
 
 | Package | Size | Contents |
 |---|---|---|
-| `pro_toolbox-1.3.1.zip` | ≈ 8.0 MB | Plugin code + 4 offline wheels (the full experience) |
-| `pro_toolbox-1.3.1-light.zip` | ≈ 123 KB | Plugin code only; everything except Word reports works immediately |
+| `pro_toolbox-1.3.2.zip` | ≈ 8.1 MB | Plugin code + 4 offline wheels (the full experience) |
+| `pro_toolbox-1.3.2-light.zip` | ≈ 158 KB | Plugin code only; everything except Word reports works immediately |
 
 ---
 
@@ -312,7 +316,7 @@ Python dependencies are vendored as wheels and unpacked **on first use** into `l
 | QGIS 3.40+ (Python 3.12) | ✅ cp312 wheel included |
 | macOS / Linux | ⚠️ replace `lxml` with a wheel built for your platform (`pip download lxml --only-binary=:all: --platform <platform> --python-version <ver> -d libs`) |
 
-The other seven micro-apps never touch `libs/`.
+The other eight micro-apps never touch `libs/`.
 
 ---
 
@@ -320,10 +324,15 @@ The other seven micro-apps never touch `libs/`.
 
 | Key | Module | Action |
 |---|---|---|
-| `←` / `→` | 02 Layer switcher | Cycle visibility inside the selected layer group |
-| `F8` | 04 QA/QC | Mark the current feature **approved (green)** and cruise to the next unreviewed one |
-| `F9` | 04 QA/QC | Mark the current feature **flagged (purple)** and cruise on |
+| `Alt+T` | Pro Toolbox | Show / hide / restore the dock (configurable in Shortcut Settings) |
+| `Alt+1`–`Alt+5` | 08 Quick Fill | Stamp selected shapes with one of the five most recent lookup entries in the active fill group |
+| `Alt+Q` | 08 Quick Fill | Switch the active fill group (e.g. Default / Before / After) |
+| `←` / `→` | 02 Layer switcher | Cycle visibility inside the selected layer group (enable in the 02 panel first) |
+| `F8` | 04 QA/QC | Mark the current feature **approved (green)** and cruise to the next unreviewed one (active during a review session) |
+| `F9` | 04 QA/QC | Mark the current feature **flagged (purple)** and cruise on (active during a review session) |
 | Numpad keys | 03 Quick input | Inject the configured macro text (Windows only) |
+
+Open **⌨️ Shortcuts** beside Module Manager to see every shortcut currently registered by the loaded modules and the plugin toggle in one window. It flags conflicts with native QGIS shortcuts and duplicate assignments in real time, lets you rebind or clear shortcut-registered keys, and can restore defaults; module-created raw `QShortcut` / `QAction` keys and the 03 numpad hotkeys are listed read-only. Shortcut overrides are stored in `workspace_config.json`.
 
 QA/QC navigation also has **⬅️ Previous**, **⏭️ Next unreviewed** and **🔄 Reset (0)** buttons, plus a zoom-to-feature / pan-to-center mode switch.
 
@@ -367,6 +376,12 @@ Typical setups:
 1. Open **07 · Raster cleaner & VRT**. On **Tab 1**, pick the target raster (or enable **auto-watch newly added rasters**), choose *write 0/255 into NoData* or *exact RGB transparency*, then apply.
 2. On **Tab 2 (VRT mosaic)**, choose project rasters or a disk folder, set the background value, optionally enable **alpha** and **.ovr pyramids**, then build. CRS and band count are pre-checked, only a `.vrt` is written (sources stay read-only), and the result loads with bilinear resampling.
 3. Test on a copy first — review the output against your original imagery.
+
+### Guide 4 — Fill attributes from a lookup table (08)
+
+1. Open **08 · Quick Fill**, import a CSV/XLSX lookup table (or click **📄 Sample**), then choose the layer to fill.
+2. Review the *Lookup column → Layer field* rows and their **Fill group** values. Common code/name/category headers are guessed; add, remove or adjust rows as needed.
+3. Pick a lookup entry and use **✅ Fill selected shapes**, enable **✏️ Auto-fill newly drawn shapes**, or use the **🔍 Check & fix** tab to validate and repair the layer. **📋 Use as layer drop-down** installs the lookup as a native QGIS ValueMap. Full walkthrough: [Quick Fill guide](docs/module08_guide.md).
 
 ---
 
@@ -422,7 +437,7 @@ Quick input (numpad macros) uses the Win32 hotkey API and is hidden on other pla
 - Follow the contract (`title`, `order`, `setup_ui`, `unload`) and release every QObject.
 - All UI strings must be `tr("中文", "English")`; comments and docstrings in English.
 - No network calls, no absolute paths, no third-party binaries.
-- Run `python -m py_compile` on every `.py` and, if you can, `tests/test_plugin_smoke.py`.
+- Run `python -m py_compile` on every `.py` and, if you can, `tests/test_plugin_smoke.py` and `tests/test_shortcuts.py`.
 - PRs that add a module should include a short screenshot and a one-line description.
 
 ---
