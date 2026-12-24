@@ -15,7 +15,7 @@
 ![Python](https://img.shields.io/badge/Python-3.x-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey?style=flat-square)
 ![PRs](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square)
-![Version](https://img.shields.io/badge/version-1.3.2-orange?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.3.3-orange?style=flat-square)
 
 </div>
 
@@ -23,9 +23,9 @@
 
 ## What this is
 
-Pro Toolbox is a **micro-kernel workspace** for QGIS, not another plugin bundle. The kernel (`main.py`) owns one dock, a tab host, a module loader, a bilingual runtime, a module/category manager and a shared shortcut registry. Everything else — auto-save, QA/QC review, table-to-point mapping, Word reports, raster cleaning, lookup-table attribute filling, even the AI module studio — is a **standalone micro-app** under `addons/`, discovered at runtime.
+Pro Toolbox is a **micro-kernel workspace** for QGIS, not another plugin bundle. The kernel (`main.py`) owns one dock, a tab host, a module loader, a bilingual runtime, a module/category manager and a shared shortcut registry. Everything else — auto-save, QA/QC review, table-to-point mapping, Word reports, raster cleaning, raster auto enhancement, lookup-table attribute filling, even the AI module studio — is a **standalone micro-app** under `addons/`, discovered at runtime.
 
-The result: nine production tools in one dock, organized into drag-and-drop category bookmarks, hot-swappable without restarting QGIS, and extensible by any GIS practitioner who can paste a prompt into an LLM.
+The result: ten production tools in one dock, organized into drag-and-drop category bookmarks, hot-swappable without restarting QGIS, and extensible by any GIS practitioner who can paste a prompt into an LLM.
 
 | | |
 |---|---|
@@ -161,18 +161,19 @@ Distribution is equally flat: a micro-app is **one `.py` file**. Send it in a ch
 
 ---
 
-## 🧩 Built-in micro-apps (v1.3.2)
+## 🧩 Built-in micro-apps (v1.3.3)
 
 | # | Module | What it does | Why it is different |
 |---|---|---|---|
-| 01 | 💾 **Auto-save** | Timed GPKG snapshots of every layer you are editing; rotation keeps the last *N*; one-click restore; batch export to Shapefile | Crash-proof by design; snapshots are plain GPKG you can open anywhere |
+| 01 | 💾 **Auto-save** | Timed GPKG snapshots of the layers you are editing; **intervals with no edits are skipped** (compares undo-stack state and modified flags); rotation keeps the last *N*; one-click restore; batch export to Shapefile | Crash-proof by design; snapshots are plain GPKG you can open anywhere |
 | 02 | 🗂️ **Layer switcher** | `←` / `→` cycles layer visibility inside a named group, with an on-screen hint | Keyboard-only comparison workflow; no mouse trips to the layer tree |
 | 03 | ⚡ **Quick input** | Numpad hotkeys inject configured text via the Win32 hotkey API (`SendInput`, Unicode) | Works while the map canvas has focus; never fights QGIS shortcuts; Windows-only |
-| 04 | ✅ **Attribute review (QA/QC)** | Creates `QA_Status`; paints each feature with a **simple-line outline — red = unreviewed, green = approved, purple = flagged**. The interior stays fully transparent, so selecting features only highlights the border instead of covering the basemap; `F8` approve / `F9` flag; the next unreviewed feature is auto-selected and zoomed (20% buffer); live progress dashboard; previous / next / reset; outline colours editable | A one-hand review console: mark, jump, see progress — no dialogs, no layer reload |
+| 04 | ✅ **Attribute review (QA/QC)** | Creates `QA_Status`; paints each feature with a **simple-line outline — red = unreviewed, green = approved, purple = flagged**. The interior stays fully transparent, so selecting features only highlights the border instead of covering the basemap; `F8` approve / `F9` flag; the next unreviewed feature is auto-selected and focused with QGIS native zoom / pan; live progress dashboard; previous / next / reset; outline colours editable | A one-hand review console: mark, jump, see progress — no dialogs, no layer reload |
 | 05 | 📊 **Table to points** | Coordinate jump (decimal & DMS, swapped lat/lon correction, EPSG presets), pick-on-canvas, then map Excel/CSV rows to points, optional Shapefile export, batch map export at 96/150/300 DPI | Combines coordinate tools and batch cartography in one panel |
 | 06 | 📝 **Word report** | Reads headers from an existing `.docx` table, lets you map each column to a field or an image, then fills one row per feature | Template-driven, not a fixed report; python-docx and lxml ship as offline wheels |
 | 07 | 🖼️ **Raster cleaner & VRT mosaic** | **Tab 1**: removes black borders / NoData, exact RGB transparency, auto-watch newly added rasters, resampling, contrast stretch, opacity. **Tab 2**: builds a NoData-aware **VRT mosaic** from project layers or a folder — GDAL injects the background value + alpha at build time (no black overlap), CRS/band-count pre-flight, optional `.ovr` pyramids, background thread, sources read-only |
 | 08 | 🏷️ **Quick Fill** | Imports a CSV/XLSX lookup table, maps lookup columns to layer fields in fill groups (e.g. before/after), **batch-fills** selected features or **auto-fills new shapes**, checks and repairs mismatches, aligns companion columns, searches by pinyin initials, and installs **native QGIS ValueMap drop-downs**; `Alt+1`–`Alt+5` recall recent entries and `Alt+Q` switches fill groups | Lookup-table attribute entry with grouped columns; batch operations form a single undo step |
+| 09 | 🎨 **Auto Enhance** | One-click per-band display stretch from sampled histograms: mean ±2σ, soft clip (0.5–99.5%) or high-contrast clip (2–98%); optional skip-zero mask; one-shot stretch to the current map extent; 8 common band-combination presets; optional auto-enhance for newly loaded local rasters; restores the pre-enhancement style from a project-persisted snapshot | Display-only, never edits source pixels; **Reset to Original Style** restores the saved snapshot |
 | 99 | ✨ **AI Module Studio** | Contract prompt → external LLM → AST pre-check → write to `addons/` → hot mount | The only "AI feature" that produces a **persistent QGIS tab**, not a chat window |
 | — | 🧩 **Template** | `addons/_template_addon.py`, skipped by the loader | Copy it to start a new micro-app in 15 lines |
 
@@ -202,6 +203,7 @@ flowchart LR
         A6[06 Word report]
         A7[07 raster cleaner]
         A8[08 quick fill]
+        A09[09 auto enhance]
         A9[99 AI module studio]
         T[_template_addon.py]
     end
@@ -237,7 +239,7 @@ flowchart LR
 ## ⚡ Write your first micro-app in 3 minutes
 
 ```python
-# addons/09_hello.py
+# addons/10_hello.py
 from base_addon import BaseAddon, tr
 from qgis.PyQt.QtWidgets import QLabel, QVBoxLayout
 
@@ -267,7 +269,7 @@ Rules of the contract: keep `title`, `order`, `setup_ui(parent_widget)`, `unload
 
 ### Option A — install from ZIP (recommended)
 
-1. Download `pro_toolbox-1.3.2.zip` from [Releases](https://github.com/KGSINYA/qgis-pro-toolbox/releases).
+1. Download `pro_toolbox-1.3.3.zip` from [Releases](https://github.com/KGSINYA/qgis-pro-toolbox/releases).
 2. QGIS → **Plugins → Manage and Install Plugins… → Install from ZIP**.
 3. Select the ZIP, install, enable **Pro Toolbox**.
 4. Open it from **Plugins → Pro Toolbox** (or the toolbar button).
@@ -294,8 +296,8 @@ Then enable it in the Plugin Manager and click **Rescan & Reload**.
 
 | Package | Size | Contents |
 |---|---|---|
-| `pro_toolbox-1.3.2.zip` | ≈ 8.1 MB | Plugin code + 4 offline wheels (the full experience) |
-| `pro_toolbox-1.3.2-light.zip` | ≈ 158 KB | Plugin code only; everything except Word reports works immediately |
+| `pro_toolbox-1.3.3.zip` | ≈ 8.1 MB | Plugin code + 4 offline wheels (the full experience) |
+| `pro_toolbox-1.3.3-light.zip` | ≈ 167 KB | Plugin code only; everything except Word reports works immediately |
 
 ---
 
@@ -316,7 +318,7 @@ Python dependencies are vendored as wheels and unpacked **on first use** into `l
 | QGIS 3.40+ (Python 3.12) | ✅ cp312 wheel included |
 | macOS / Linux | ⚠️ replace `lxml` with a wheel built for your platform (`pip download lxml --only-binary=:all: --platform <platform> --python-version <ver> -d libs`) |
 
-The other eight micro-apps never touch `libs/`.
+The other nine micro-apps never touch `libs/`.
 
 ---
 

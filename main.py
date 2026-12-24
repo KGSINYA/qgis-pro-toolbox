@@ -61,6 +61,20 @@ def _split_bilingual(text):
     parts = [p.strip() for p in text.split("|", 1)]
     return parts[0], parts[1]
 
+def _normalize_custom_orders(orders):
+    """把旧版 10/20/30... 权重迁移为 1/2/3... 名次，避免排序权重越滚越大。"""
+    if not isinstance(orders, dict) or not orders:
+        return orders if isinstance(orders, dict) else {}
+    normalized = {}
+    for rel_id, value in orders.items():
+        if str(rel_id).endswith(STUDIO_FILE):
+            normalized[rel_id] = value
+            continue
+        if isinstance(value, bool) or not isinstance(value, int) or value <= 0 or value % 10 != 0:
+            return orders
+        normalized[rel_id] = value // 10
+    return normalized
+
 def _sanitize_folder_input(raw_text):
     """解析用户输入的分类名（支持 '中文 | English'），返回 (folder_name, alias_dict_or_None, error_msg)。"""
     raw = (raw_text or "").strip()
@@ -641,6 +655,9 @@ class ModuleManagerDialog(QDialog):
             ):
                 if k in data:
                     self.plugin.config[k] = data[k]
+            self.plugin.config["custom_orders"] = _normalize_custom_orders(
+                self.plugin.config.get("custom_orders", {})
+            )
             for folder in self.plugin.config.get("folder_aliases", {}).keys():
                 os.makedirs(os.path.join(self.plugin.addons_dir, folder), exist_ok=True)
             self.plugin.save_config()
@@ -662,7 +679,7 @@ class ModuleManagerDialog(QDialog):
                 if rel_id.endswith(STUDIO_FILE):
                     ch.setText(3, "999999")
                 else:
-                    ch.setText(3, str(rank * 10))
+                    ch.setText(3, str(rank))
                     rank += 1
 
     def _sync_tree_state_to_config(self):
@@ -680,7 +697,7 @@ class ModuleManagerDialog(QDialog):
                 if ch.checkState(0) != Qt.Checked:
                     disabled.append(rel_id)
                 if not rel_id.endswith(STUDIO_FILE):
-                    custom_orders[rel_id] = rank * 10
+                    custom_orders[rel_id] = rank
                     rank += 1
 
         self.plugin.config["disabled_modules"] = disabled
@@ -705,7 +722,7 @@ class ModuleManagerDialog(QDialog):
             else:
                 ordered.append(new_rel_id)
             for idx, r_id in enumerate(ordered):
-                custom_orders[r_id] = (idx + 1) * 10
+                custom_orders[r_id] = idx + 1
             self.plugin.save_config()
 
         self._populate_tree(select_rel_id=new_rel_id, discovered=discovered)
@@ -1418,6 +1435,8 @@ class ProToolboxPlugin:
             cfg["pinned_modules"] = ["01_auto_save.py", STUDIO_FILE]
         if not isinstance(cfg.get("custom_orders"), dict):
             cfg["custom_orders"] = {}
+        else:
+            cfg["custom_orders"] = _normalize_custom_orders(cfg["custom_orders"])
         if not isinstance(cfg.get("folder_aliases"), dict):
             cfg["folder_aliases"] = {}
         if not isinstance(cfg.get("shortcut_overrides"), dict):
@@ -1574,7 +1593,7 @@ class ProToolboxPlugin:
         merged = [next(vis_iter) if r_id in visible_set else r_id for r_id in all_ids]
         for rank, r_id in enumerate(merged):
             if not r_id.endswith(STUDIO_FILE):
-                custom_orders[r_id] = (rank + 1) * 10
+                custom_orders[r_id] = rank + 1
         self.save_config()
 
     def apply_language(self, discovered=None):

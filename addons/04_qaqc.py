@@ -594,19 +594,20 @@ class QaqcAddon(BaseAddon):
             self._focus_feature(layer, feat)
 
     def _focus_feature(self, layer, feat):
-        """使用原生选中聚焦：因符号已改为简单线，选中时仅高亮轮廓，不会遮挡内部"""
+        """使用 QGIS 原生缩放/平移，自动处理图层与画布的坐标系转换。"""
         layer.selectByIds([feat.id()])
 
         canvas = self.iface.mapCanvas()
         geom = feat.geometry()
         if geom and not geom.isEmpty():
-            box = geom.boundingBox()
             if self.qaqc_zoom_combo.currentIndex() == 0:
-                box.grow(box.width() * 0.25 if box.width() > 0 else 20)
-                canvas.setExtent(box)
+                # 缩放至选中图斑后再拉远 25%，给四周留出边距。
+                canvas.zoomToSelected(layer)
+                canvas.zoomByFactor(1.25)
             else:
-                canvas.setCenter(box.center())
-            canvas.refresh()
+                # 只平移中心，保持当前比例尺。
+                canvas.panToSelected(layer)
+        canvas.refresh()
 
     def qaqc_jump_to_next(self, layer):
         request = QgsFeatureRequest().setFilterExpression('"QA_Status" IS NULL OR "QA_Status" = 0')

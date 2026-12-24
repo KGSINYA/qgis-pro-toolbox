@@ -22,6 +22,7 @@ class AutoSaveAddon(BaseAddon):
         self.timer.timeout.connect(self.execute_save)
         self.save_history = []
         self.save_folder = ""
+        self._last_saved_states = {}
 
     def unload(self):
         if self.timer.isActive():
@@ -115,6 +116,8 @@ class AutoSaveAddon(BaseAddon):
     def choose_folder(self):
         folder = QFileDialog.getExistingDirectory(self.dock_widget, tr("选择存档路径", "Choose save folder"))
         if folder:
+            if folder != self.save_folder:
+                self._last_saved_states.clear()
             self.save_folder = folder
             self.txt_folder.setText(self.save_folder)
             self.txt_folder.setToolTip(tr(f"完整路径:\n{self.save_folder}", f"Full path:\n{self.save_folder}"))
@@ -131,9 +134,17 @@ class AutoSaveAddon(BaseAddon):
             self.btn_toggle.setText(tr("▶ 开启守护", "▶ Start autosave"))
             self.btn_toggle.setStyleSheet("background-color: #4CAF50; color: white;")
         else:
+            self._last_saved_states.clear()
             self.timer.start(self.spin_interval.value() * 60 * 1000)
             self.btn_toggle.setText(tr("⏹ 停止守护", "⏹ Stop autosave"))
             self.btn_toggle.setStyleSheet("background-color: #f44336; color: white;")
+
+    def _get_layer_edit_state(self, layer):
+        """Return the layer's edit-state fingerprint."""
+        stack = layer.undoStack()
+        if stack is not None:
+            return (stack.index(), stack.count(), layer.isModified())
+        return (None, None, layer.isModified())
 
     def execute_save(self):
         if not self.save_folder:
@@ -145,6 +156,20 @@ class AutoSaveAddon(BaseAddon):
         if not editing_layers:
             return
 
+        editing_ids = {lyr.id() for lyr in editing_layers}
+        self._last_saved_states = {
+            layer_id: state for layer_id, state in self._last_saved_states.items()
+            if layer_id in editing_ids
+        }
+        current_states = {lyr.id(): self._get_layer_edit_state(lyr) for lyr in editing_layers}
+
+        # Only create a new backup when an editable layer changed since the last save.
+        if not any(self._last_saved_states.get(lid) != state for lid, state in current_states.items()):
+            self.iface.statusBarIface().showMessage(
+                tr("自动存档：无新修改，已跳过本次保存",
+                   "Autosave: No new edits, skipped"), 3000)
+            return
+
         now_str = datetime.datetime.now().strftime("%Y%m%d_%H%M%S")
         backup_dir_name = f"Backup_{now_str}"
         current_backup_path = os.path.join(self.save_folder, backup_dir_name)
@@ -154,6 +179,8 @@ class AutoSaveAddon(BaseAddon):
         except Exception:
             return
 
+        saved_count = 0
+        failed_count = 0
         for layer in editing_layers:
             safe_layer_name = "".join(c for c in layer.name() if c.isalnum() or c in (' ', '.', '_')).rstrip()
             file_name = f"{safe_layer_name}.gpkg"
@@ -164,7 +191,23 @@ class AutoSaveAddon(BaseAddon):
             options.layerName = layer.name()
             context = QgsProject.instance().transformContext()
 
-            QgsVectorFileWriter.writeAsVectorFormatV2(layer, save_path, context, options)
+            result = QgsVectorFileWriter.writeAsVectorFormatV2(layer, save_path, context, options)
+            error_code = result[0] if isinstance(result, tuple) else result
+            if error_code == QgsVectorFileWriter.NoError:
+                saved_count += 1
+                self._last_saved_states[layer.id()] = self._get_layer_edit_state(layer)
+            else:
+                failed_count += 1
+
+        if saved_count == 0:
+            try:
+                os.rmdir(current_backup_path)
+            except OSError:
+                pass
+            self.iface.statusBarIface().showMessage(
+                tr("自动存档失败：未能写入备份",
+                   "Autosave failed: could not write the backup"), 5000)
+            return
 
         self.save_history.append(current_backup_path)
 
@@ -176,9 +219,14 @@ class AutoSaveAddon(BaseAddon):
                 except Exception as exc:  # nosec B110
                     log_ignored("addons/01_auto_save.py:175", exc)
 
-        self.iface.statusBarIface().showMessage(
-            tr(f"已自动备份 {len(editing_layers)} 个编辑中图层",
-               f"Autosaved {len(editing_layers)} layers in edit mode"), 3000)
+        if failed_count:
+            self.iface.statusBarIface().showMessage(
+                tr(f"已自动备份 {saved_count} 个图层，{failed_count} 个写入失败",
+                   f"Autosaved {saved_count} layers, {failed_count} failed to write"), 5000)
+        else:
+            self.iface.statusBarIface().showMessage(
+                tr(f"已自动备份 {saved_count} 个编辑中图层",
+                   f"Autosaved {saved_count} layers in edit mode"), 3000)
 
     def restore_save(self):
         if not self.save_history:

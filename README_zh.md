@@ -15,7 +15,7 @@
 ![Python](https://img.shields.io/badge/Python-3.x-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey?style=flat-square)
 ![PRs](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square)
-![Version](https://img.shields.io/badge/version-1.3.2-orange?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.3.3-orange?style=flat-square)
 
 </div>
 
@@ -23,9 +23,9 @@
 
 ## 这是什么
 
-Pro Toolbox 是一个 QGIS 的**微内核工作台**，而不是又一份插件合集。内核（`main.py`）负责一个 Dock、一个 Tab 宿主、一个模块加载器、一个双语运行时、一个模块/分类管理器，以及一个共享快捷键注册表。其余一切——自动存档、质检审查、表格转点、Word 报表、影像去黑边、分类表快捷填属性，甚至 AI 模块工坊——都是 `addons/` 下的**独立微应用**，运行时被发现并挂载。
+Pro Toolbox 是一个 QGIS 的**微内核工作台**，而不是又一份插件合集。内核（`main.py`）负责一个 Dock、一个 Tab 宿主、一个模块加载器、一个双语运行时、一个模块/分类管理器，以及一个共享快捷键注册表。其余一切——自动存档、质检审查、表格转点、Word 报表、影像去黑边、影像自动均衡、分类表快捷填属性，甚至 AI 模块工坊——都是 `addons/` 下的**独立微应用**，运行时被发现并挂载。
 
-结果：9 个生产工具收在一个 Dock 里，按工作流归入可拖拽的分类书签，免重启热插拔；任何会向大模型提需求的 GIS 从业者，都能用一个文件继续扩展它。
+结果：10 个生产工具收在一个 Dock 里，按工作流归入可拖拽的分类书签，免重启热插拔；任何会向大模型提需求的 GIS 从业者，都能用一个文件继续扩展它。
 
 | | |
 |---|---|
@@ -161,18 +161,19 @@ Pro Toolbox 用的是**物理分类文件夹 + 可拖拽的书签侧栏**，而�
 
 ---
 
-## 🧩 内置微应用（v1.3.2）
+## 🧩 内置微应用（v1.3.3）
 
 | # | 模块 | 做什么 | 差异点 |
 |---|---|---|---|
-| 01 | 💾 **自动存档** | 按定时器为正在编辑的每个图层保存 GPKG 快照；轮转保留最近 *N* 份；一键回溯；批量导出 Shapefile | 面向崩溃设计；快照是任何软件都能直接打开的 GPKG |
+| 01 | 💾 **自动存档** | 按定时器为正在编辑的图层保存 GPKG 快照；**没有新修改的时段会跳过**（比较撤销栈状态与图层已修改标记）；轮转保留最近 *N* 份；一键回溯；批量导出 Shapefile | 面向崩溃设计；快照是任何软件都能直接打开的 GPKG |
 | 02 | 🗂️ **图层切换** | `←` / `→` 在命名图层组内轮播可见性，并给出屏幕提示 | 纯键盘的对比工作流，手不用离开画布 |
 | 03 | ⚡ **快速录入** | 小键盘热键通过 Win32 热键 API（`SendInput`，Unicode）注入配置文本 | 画布有焦点时也生效，不与 QGIS 快捷键打架；仅 Windows |
-| 04 | ✅ **属性质检** | 创建 `QA_Status`；用**简单线轮廓**渲染——**红 = 未审、绿 = 已通过、紫 = 存疑**；内部完全透明，选中时只高亮边界、不涂黄遮挡底图；`F8` 通过 / `F9` 存疑；自动选中并缩放（留 20% 缓冲）下一个未审要素；实时进度盘；上一 / 下一 / 重置；轮廓颜色可改 | 单手审查控制台：标记、跳转、看进度——没有对话框，没有图层重载 |
+| 04 | ✅ **属性质检** | 创建 `QA_Status`；用**简单线轮廓**渲染——**红 = 未审、绿 = 已通过、紫 = 存疑**；内部完全透明，选中时只高亮边界、不涂黄遮挡底图；`F8` 通过 / `F9` 存疑；自动选中并用 QGIS 原生缩放/平移聚焦下一个未审要素；实时进度盘；上一 / 下一 / 重置；轮廓颜色可改 | 单手审查控制台：标记、跳转、看进度——没有对话框，没有图层重载 |
 | 05 | 📊 **表格转点** | 坐标跳转（十进制与度分秒、经纬填反纠正、EPSG 预设）、图面拾取取点，再把 Excel/CSV 行映射为点；可导出 Shapefile；按 96/150/300 DPI 批量出图 | 坐标工具与批量制图合一 |
 | 06 | 📝 **Word 报表** | 从既有 `.docx` 表格读取表头，让每列映射到字段或图片，再逐要素填一行 | 模板驱动，不是固定报表；python-docx 与 lxml 以离线 wheel 随包 |
 | 07 | 🖼️ **影像去黑边与 VRT** | **Tab 1**：清除黑边 / NoData、精确 RGB 透明、自动监听新加入的栅格、重采样、对比度拉伸、透明度；**Tab 2**：从工程图层或文件夹构建无黑边 **VRT 虚拟镶嵌**——GDAL 构建时注入背景值 + Alpha（重叠区不再被黑边遮挡）、CRS/波段预检、可选 `.ovr` 金字塔、后台线程、源文件只读 |
 | 08 | 🏷️ **快捷填属性** | 导入 CSV/XLSX 分类表，把分类表列映射到图层字段并可按填写组（如默认/前时相/后时相）区分；**批量填选中图形**、**画新图形时自动填**、查错与批量修复、自动对齐其他列、拼音首字母搜索，并可把分类表设为 **QGIS 原生 ValueMap 下拉**；`Alt+1`–`Alt+5` 用最近项，`Alt+Q` 切组 | 一张分类表驱动的属性录入；多列成组，批量修改可一步撤销 |
+| 09 | 🎨 **影像自动均衡** | 按波段抽样直方图一键做显示拉伸：均值 ±2σ、温和截断（0.5–99.5%）或高对比度截断（2–98%）；可选跳过 0 值；按当前视野单次重新拉伸；8 组常见波段组合预设；可选对新加载的本地栅格自动均衡；首次美化前的样式快照随工程保存，可一键还原 | 只修改显示、不改源文件；**一键还原影像原始显示**恢复保存的快照 |
 | 99 | ✨ **AI 模块工坊** | 契约提示词 → 外部大模型 → AST 预检 → 写入 `addons/` → 热挂载 | 唯一一个产出**持久 QGIS Tab**（而不是聊天窗口）的“AI 功能” |
 | — | 🧩 **模板** | `addons/_template_addon.py`，加载器会跳过 | 复制它，15 行开始写新微应用 |
 
@@ -202,6 +203,7 @@ flowchart LR
         A6[06 Word 报表]
         A7[07 影像去黑边]
         A8[08 快捷填属性]
+        A09[09 影像自动均衡]
         A9[99 AI 模块工坊]
         T[_template_addon.py]
     end
@@ -237,7 +239,7 @@ flowchart LR
 ## ⚡ 3 分钟写出第一个微应用
 
 ```python
-# addons/09_hello.py
+# addons/10_hello.py
 from base_addon import BaseAddon, tr
 from qgis.PyQt.QtWidgets import QLabel, QVBoxLayout
 
@@ -267,7 +269,7 @@ class HelloAddon(BaseAddon):
 
 ### 方式 A —— ZIP 安装（推荐）
 
-1. 从 [Releases](https://github.com/KGSINYA/qgis-pro-toolbox/releases) 下载 `pro_toolbox-1.3.2.zip`。
+1. 从 [Releases](https://github.com/KGSINYA/qgis-pro-toolbox/releases) 下载 `pro_toolbox-1.3.3.zip`。
 2. QGIS → **插件 → 管理并安装插件… → 从 ZIP 安装**。
 3. 选择 ZIP、安装、启用 **Pro Toolbox**。
 4. 从 **插件 → Pro Toolbox**（或工具栏按钮）打开。
@@ -294,8 +296,8 @@ git clone https://github.com/KGSINYA/qgis-pro-toolbox.git pro_toolbox
 
 | 包 | 体积 | 内容 |
 |---|---|---|
-| `pro_toolbox-1.3.2.zip` | ≈ 8.1 MB | 插件代码 + 4 个离线 wheel（完整体验） |
-| `pro_toolbox-1.3.2-light.zip` | ≈ 158 KB | 仅插件代码；除 Word 报表外全部立即可用 |
+| `pro_toolbox-1.3.3.zip` | ≈ 8.1 MB | 插件代码 + 4 个离线 wheel（完整体验） |
+| `pro_toolbox-1.3.3-light.zip` | ≈ 167 KB | 仅插件代码；除 Word 报表外全部立即可用 |
 
 ---
 
@@ -316,7 +318,7 @@ Python 依赖以 wheel 形式随包，**首次使用时**解压到 `libs/_extrac
 | QGIS 3.40+（Python 3.12） | ✅ 已内置 cp312 wheel |
 | macOS / Linux | ⚠️ 需替换为对应平台的 `lxml` wheel（`pip download lxml --only-binary=:all: --platform <平台> --python-version <版本> -d libs`） |
 
-其余 8 个微应用完全不依赖 `libs/`。
+其余 9 个微应用完全不依赖 `libs/`。
 
 ---
 

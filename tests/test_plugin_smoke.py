@@ -114,8 +114,8 @@ def main():
         titles = [a.title for a in plugin.loaded_addons]
         print("titles:", titles)
 
-        check("9 addon classes load", len(plugin.loaded_addons) == 9, f"got {len(plugin.loaded_addons)}")
-        check("9 tabs mounted", plugin.tabs.count() == 9, f"got {plugin.tabs.count()}")
+        check("10 addon classes load", len(plugin.loaded_addons) == 10, f"got {len(plugin.loaded_addons)}")
+        check("10 tabs mounted", plugin.tabs.count() == 10, f"got {plugin.tabs.count()}")
         check("every tab has a non-empty UI",
               all(tab_is_populated(plugin.tabs.widget(i)) for i in range(plugin.tabs.count())))
         check("pinned core module mounts first", titles and "自动存档" in titles[0] or "Autosave" in (titles[0] if titles else ""))
@@ -130,7 +130,7 @@ def main():
 
         plugin.on_language_changed(1)
         zh_titles = [a.title for a in plugin.loaded_addons]
-        check("Chinese switch keeps 9 tabs", len(plugin.loaded_addons) == 9, str(zh_titles[:3]))
+        check("Chinese switch keeps 10 tabs", len(plugin.loaded_addons) == 10, str(zh_titles[:3]))
         check("Chinese titles applied", any("自动存档" in t for t in zh_titles), str(zh_titles[:3]))
         plugin.on_language_changed(0)
         en_titles = [a.title for a in plugin.loaded_addons]
@@ -170,7 +170,7 @@ def main():
             )
         plugin.load_all_addons()
         probe_titles = [a.title for a in plugin.loaded_addons]
-        check("sub-folder module discovered on rescan", len(plugin.loaded_addons) == 10, str(probe_titles))
+        check("sub-folder module discovered on rescan", len(plugin.loaded_addons) == 11, str(probe_titles))
         check("sub-folder module UI built", any("探针" in t or "Probe" in t for t in probe_titles))
         os.remove(extra)
         plugin.load_all_addons()
@@ -210,4 +210,3 @@ def main():
 
 if __name__ == "__main__":
     sys.exit(main())
-
