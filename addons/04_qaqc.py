@@ -61,6 +61,26 @@ class QaqcAddon(BaseAddon):
         self.set_shortcut_enabled("qa_pass", False)
         self.set_shortcut_enabled("qa_flag", False)
 
+    def get_commands(self):
+        return [
+            {
+                "id": "refresh_layers",
+                "title": tr("刷新质检图层列表", "Refresh QA/QC layer list"),
+                "subtitle": tr("属性质检", "Attribute Review"),
+                "keywords": ["质检", "图层列表", "刷新", "QA", "refresh"],
+                "icon": "🔄",
+                "callback": self.qaqc_populate_layers,
+            },
+            {
+                "id": "apply_symbology",
+                "title": tr("应用质检轮廓配色", "Apply QA outline colors"),
+                "subtitle": tr("属性质检", "Attribute Review"),
+                "keywords": ["质检", "轮廓", "配色", "QA", "symbology"],
+                "icon": "🎨",
+                "callback": self.qaqc_apply_symbology,
+            },
+        ]
+
     def setup_ui(self, parent_widget):
         # Registered disabled; enabled while a review task runs.
         self.register_shortcut(
@@ -297,6 +317,18 @@ class QaqcAddon(BaseAddon):
                 self.qaqc_layer_combo.setCurrentIndex(idx)
         self.qaqc_layer_combo.blockSignals(False)
         self.qaqc_update_progress()
+
+    def set_target_layer(self, layer):
+        """Select a vector layer passed from the workbench context bar."""
+        if not _is_valid_layer(layer) or layer.type() != 0:
+            return False
+        self.qaqc_populate_layers()
+        idx = self.qaqc_layer_combo.findData(layer.id())
+        if idx < 0:
+            return False
+        self.qaqc_layer_combo.setCurrentIndex(idx)
+        self.qaqc_update_progress()
+        return True
 
     def qaqc_init_layer(self):
         layer = self._get_current_layer()

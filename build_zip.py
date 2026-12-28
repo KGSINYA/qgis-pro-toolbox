@@ -71,6 +71,8 @@ EXCLUDED_DIRS = {
     "GIF",     # raw demo recordings; the curated copies live in docs/gifs/
     "marketing",  # local social-media assets (cover art, post copy), never shipped
     "tests",   # developer smoke tests live in the repository, not in the runtime
+    "交接",    # local handoff notes, never shipped
+    "oauth2-cache",  # local login/cache data, never shipped
 }
 
 # Files skipped anywhere in the tree
@@ -78,6 +80,7 @@ EXCLUDED_FILES = {
     ".gitignore",
     ".gitattributes",
     ".gitmodules",
+    "AGENTS.md",              # collaborator instructions, not plugin runtime
     "build_zip.py",           # build tooling is not part of the runtime
     "numpad_macro_config.json",  # local macro config, may contain business text
     "workspace_config.json",     # local workspace/bookmark state, never shipped

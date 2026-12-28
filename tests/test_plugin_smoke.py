@@ -86,6 +86,9 @@ def copy_plugin():
 
 
 def tab_is_populated(tab_widget):
+    from qgis.PyQt.QtWidgets import QScrollArea
+    if isinstance(tab_widget, QScrollArea) and tab_widget.widget() is not None:
+        tab_widget = tab_widget.widget()
     layout = tab_widget.layout()
     return layout is not None and layout.count() > 0
 

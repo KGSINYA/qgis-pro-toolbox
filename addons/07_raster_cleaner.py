@@ -30,6 +30,7 @@ from safe_log import log_ignored
 class VrtWorkerThread(QThread):
     """后台运行 GDAL 构建 VRT，防止多景海量影像卡死 QGIS 主界面"""
     finished_signal = pyqtSignal(bool, str, str)
+    progress_signal = pyqtSignal(int, str)
 
     def __init__(self, input_files, output_vrt, bg_val, add_alpha, resample_mode, build_pyramid):
         super().__init__()
@@ -48,6 +49,10 @@ class VrtWorkerThread(QThread):
         try:
             from osgeo import gdal
             gdal.UseExceptions()
+            if self._is_cancelled:
+                self.finished_signal.emit(False, tr("任务已被用户取消。", "Task cancelled by user."), "")
+                return
+            self.progress_signal.emit(5, tr("正在准备构建 VRT...", "Preparing VRT build..."))
 
             vrt_kwargs = {
                 "addAlpha": self.add_alpha,
@@ -64,20 +69,26 @@ class VrtWorkerThread(QThread):
             vrt_options = gdal.BuildVRTOptions(**vrt_kwargs)
             ds = gdal.BuildVRT(self.output_vrt, self.input_files, options=vrt_options)
             if ds is None:
-                self.finished_signal.emit(False, "GDAL 构建 VRT 失败，未生成有效数据集。", "")
+                self.finished_signal.emit(
+                    False,
+                    tr("GDAL 构建 VRT 失败，未生成有效数据集。", "GDAL could not build a valid VRT dataset."),
+                    "",
+                )
                 return
 
             ds.FlushCache()
 
             # 可选金字塔生成
             if self.build_pyramid and not self._is_cancelled:
+                self.progress_signal.emit(60, tr("正在生成金字塔...", "Building overviews..."))
                 ds.BuildOverviews("NEAR", [2, 4, 8, 16, 32, 64])
                 ds.FlushCache()
 
             ds = None
             if self._is_cancelled:
-                self.finished_signal.emit(False, "任务已被用户取消。", "")
+                self.finished_signal.emit(False, tr("任务已被用户取消。", "Task cancelled by user."), "")
             else:
+                self.progress_signal.emit(95, tr("正在整理结果...", "Finalizing..."))
                 self.finished_signal.emit(True, "", self.output_vrt)
 
         except Exception as e:
@@ -93,6 +104,7 @@ class RasterCleanerAddon(BaseAddon):
         self.auto_clean_enabled = False
         self._signal_connected = False
         self._vrt_thread = None
+        self._vrt_task = None
 
     def setup_ui(self, parent_widget):
         main_layout = QVBoxLayout(parent_widget)
@@ -318,9 +330,25 @@ class RasterCleanerAddon(BaseAddon):
                 log_ignored("addons/07_raster_cleaner.py:unload", exc)
             self._signal_connected = False
 
-        if self._vrt_thread and self._vrt_thread.isRunning():
-            self._vrt_thread.cancel()
-            self._vrt_thread.wait(2000)
+        thread = self._vrt_thread
+        if thread is not None:
+            try:
+                thread.progress_signal.disconnect(self._on_vrt_progress)
+            except Exception as exc:
+                log_ignored("addons/07_raster_cleaner.py:unload:progress", exc)
+            try:
+                thread.finished_signal.disconnect(self._on_vrt_finished)
+            except Exception as exc:
+                log_ignored("addons/07_raster_cleaner.py:unload:finished", exc)
+            if thread.isRunning():
+                thread.cancel()
+                thread.wait(2000)
+            self._vrt_thread = None
+        if self._vrt_task is not None:
+            self._vrt_task.finish_cancelled(
+                message=tr("模块卸载，已取消 VRT 任务", "VRT task cancelled because the module was unloaded")
+            )
+            self._vrt_task = None
 
     # ==================== TAB 1: 批量去黑边实现 ====================
     def _on_preset_changed(self, idx):
@@ -639,6 +667,19 @@ class RasterCleanerAddon(BaseAddon):
         self.btn_run_vrt.setText(tr("⏳ 正在构建虚拟栅格...", "⏳ Building Clean VRT..."))
         self.vrt_prog.setVisible(True)
 
+        task_center = getattr(self, "task_center", None)
+        self._vrt_task = None
+        if task_center is not None:
+            self._vrt_task = task_center.start_task(
+                tr("VRT 虚拟镶嵌", "VRT Mosaic"),
+                kind="raster",
+                total=100,
+                cancellable=True,
+                output_dir=os.path.dirname(os.path.abspath(out_vrt)),
+                message=tr("正在准备构建 VRT...", "Preparing VRT build..."),
+                cancel_callback=self._cancel_vrt_task,
+            )
+
         self._vrt_thread = VrtWorkerThread(
             input_files=input_files,
             output_vrt=out_vrt,
@@ -647,17 +688,53 @@ class RasterCleanerAddon(BaseAddon):
             resample_mode="bilinear",
             build_pyramid=build_ovr
         )
+        self._vrt_thread.progress_signal.connect(self._on_vrt_progress)
         self._vrt_thread.finished_signal.connect(self._on_vrt_finished)
         self._vrt_thread.start()
 
+    def _cancel_vrt_task(self):
+        if self._vrt_thread is not None:
+            self._vrt_thread.cancel()
+
+    def _on_vrt_progress(self, percent, message):
+        if self._vrt_task is not None:
+            self._vrt_task.set_progress(percent, 100, message=message or None)
+
     def _on_vrt_finished(self, success, err_msg, vrt_path):
+        was_cancelled = bool(self._vrt_thread and getattr(self._vrt_thread, "_is_cancelled", False))
+        self._vrt_thread = None
+        task = self._vrt_task
+        self._vrt_task = None
         self.btn_run_vrt.setEnabled(True)
         self.btn_run_vrt.setText(tr("🚀 一键生成无黑边拼图 VRT", "🚀 Build Clean Mosaic VRT Now"))
         self.vrt_prog.setVisible(False)
 
         if not success:
-            QMessageBox.critical(self.dock_widget, tr("构建失败", "Build Failed"), f"{tr('错误信息:', 'Error:')}\n{err_msg}")
+            if task is not None:
+                if was_cancelled:
+                    task.finish_cancelled(message=tr("已取消 VRT 构建", "VRT build cancelled"))
+                else:
+                    task.finish_failed(error=err_msg)
+            if was_cancelled:
+                QMessageBox.information(
+                    self.dock_widget,
+                    tr("已取消", "Cancelled"),
+                    tr("VRT 构建已取消。", "VRT build was cancelled."),
+                )
+            else:
+                QMessageBox.critical(
+                    self.dock_widget,
+                    tr("构建失败", "Build Failed"),
+                    f"{tr('错误信息:', 'Error:')}\n{err_msg}",
+                )
             return
+
+        if task is not None:
+            task.set_progress(100, 100)
+            task.finish_success(
+                message=tr("无黑边 VRT 构建完成", "Clean VRT built successfully"),
+                output_dir=os.path.dirname(os.path.abspath(vrt_path)),
+            )
 
         if self.chk_auto_load_vrt.isChecked() and os.path.isfile(vrt_path):
             layer_name = os.path.splitext(os.path.basename(vrt_path))[0]

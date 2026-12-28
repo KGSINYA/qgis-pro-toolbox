@@ -9,7 +9,7 @@ from i18n import current_language, language_label, set_language, tr  # noqa: F40
 
 # Bumped whenever the addon contract changes.  ``main.py`` checks this marker
 # before it reuses a cached ``base_addon`` module left behind by a plugin reload.
-API_VERSION = 3
+API_VERSION = 4
 
 
 class BaseAddon:
@@ -29,6 +29,13 @@ class BaseAddon:
     ``main.py`` injects ``self.shortcut_overrides`` (from
     ``workspace_config.json``) before ``setup_ui`` runs, so the effective key is
     already the user's choice when the shortcut is created.
+
+    Optional workbench services injected by ``main.py`` before ``setup_ui``:
+
+    - ``self.task_center``: start/update/finish long-running operations so they
+      appear in the unified task status bar and operation log.  Modules may
+      ignore it and keep working; older code should use
+      ``getattr(self, "task_center", None)`` when supporting old callers.
     """
 
     _is_pro_addon = True
@@ -43,6 +50,9 @@ class BaseAddon:
         self.shortcut_overrides = {}
         # action_id -> {"label", "default", "key", "context", "shortcut"}
         self._shortcuts = {}
+        # Optional service injected by main.py; None when a module is tested
+        # standalone or loaded by an older host.
+        self.task_center = None
 
     # ------------------------------------------------------------------
     # Shortcut registry

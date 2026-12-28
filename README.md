@@ -15,7 +15,7 @@
 ![Python](https://img.shields.io/badge/Python-3.x-3776AB?style=flat-square&logo=python&logoColor=white)
 ![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey?style=flat-square)
 ![PRs](https://img.shields.io/badge/PRs-welcome-brightgreen?style=flat-square)
-![Version](https://img.shields.io/badge/version-1.3.3-orange?style=flat-square)
+![Version](https://img.shields.io/badge/version-1.3.4-orange?style=flat-square)
 
 </div>
 
@@ -23,19 +23,31 @@
 
 ## What this is
 
-Pro Toolbox is a **micro-kernel workspace** for QGIS, not another plugin bundle. The kernel (`main.py`) owns one dock, a tab host, a module loader, a bilingual runtime, a module/category manager and a shared shortcut registry. Everything else — auto-save, QA/QC review, table-to-point mapping, Word reports, raster cleaning, raster auto enhancement, lookup-table attribute filling, even the AI module studio — is a **standalone micro-app** under `addons/`, discovered at runtime.
+Pro Toolbox is a **micro-kernel workspace** for QGIS, not another plugin bundle. The kernel (`main.py` plus the internal `pt_core/` and `pt_ui/` packages) owns one dock, a tab host, a module loader, a bilingual runtime, a command palette, current-layer suggestions, a unified task center and operation log, a module/category manager and a shared shortcut registry. Everything else — auto-save, QA/QC review, table-to-point mapping, Word reports, raster cleaning, raster auto enhancement, lookup-table attribute filling, even the AI module studio — is a **standalone micro-app** under `addons/`, discovered at runtime.
 
 The result: ten production tools in one dock, organized into drag-and-drop category bookmarks, hot-swappable without restarting QGIS, and extensible by any GIS practitioner who can paste a prompt into an LLM.
 
 | | |
 |---|---|
-| **Kernel** | `main.py` — one dock, one loader, one i18n runtime, one category manager, one shortcut registry |
+| **Kernel** | `main.py` + `pt_core/` + `pt_ui/` — dock, loader, i18n, command palette, context suggestions, task center, module manager and shortcut registry |
 | **Micro-app contract** | inherit `BaseAddon`, set `title` / `order`, implement `setup_ui()` and `unload()` |
 | **Discovery** | `addons/*.py` plus one level of sub-folders; names starting with `_` are skipped |
 | **Composition** | category bookmarks (per workflow) → global pins → drag-and-drop ordering |
 | **UI** | runtime bilingual (中文 / English), no `.ts` / `.qm` build step |
 | **Network** | none. No telemetry, no cloud calls, no API keys |
 | **License** | GPL-3.0-or-later |
+
+---
+
+## ✨ New in v1.3.4
+
+- **Global command palette (`Ctrl+K`)** — search modules, actions, settings and pinyin initials from the QGIS main window, the floating toolbox or another QGIS panel. The old module-name search box is merged into a clickable search button whose tooltip shows the current shortcut. Module buttons are indexed as safe locate-only actions; selected built-in safe actions run directly through `get_commands()`.
+- **Current-layer context suggestions** — a compact bar above the tabs shows the active layer and a “What can I do?” menu with relevant tools. Raster layers suggest Auto Enhance and Raster Cleaner & VRT; vector layers suggest Attribute Review and Quick Fill; geometry-less tables only suggest Quick Fill; no layer offers Add Data. Attribute Review and Auto Enhance receive the active layer automatically.
+- **Unified task center and operation log** — a bottom status bar shows running tasks with progress and Cancel, the last result and failure reason, an output-folder button and a log button. Auto-save, Shapefile batch export, table-to-points batch map export, Word reports and VRT mosaic report progress; recent task history is persisted in `workspace_config.json`. Auto-save shows enabled state, last save time and snapshot count without a countdown.
+- **Compact dock and narrow layouts** — attached or narrow docks switch to compact top controls, module pages scroll instead of forcing the dock wide, and docked width is remembered. The language selector shows complete `中文` / `EN` labels in compact mode.
+- **Auto-save and export safety** — the save path shows writable state and free disk space, a compact snapshot list is available (double-click to restore), and Shapefile/table exports show a pre-flight summary with layer count, CRS, overwrite conflicts, writable state and free space.
+
+See [docs/release_notes_v1.3.4.md](docs/release_notes_v1.3.4.md) for the complete bilingual release notes.
 
 ---
 
@@ -161,11 +173,11 @@ Distribution is equally flat: a micro-app is **one `.py` file**. Send it in a ch
 
 ---
 
-## 🧩 Built-in micro-apps (v1.3.3)
+## 🧩 Built-in micro-apps (v1.3.4)
 
 | # | Module | What it does | Why it is different |
 |---|---|---|---|
-| 01 | 💾 **Auto-save** | Timed GPKG snapshots of the layers you are editing; **intervals with no edits are skipped** (compares undo-stack state and modified flags); rotation keeps the last *N*; one-click restore; batch export to Shapefile | Crash-proof by design; snapshots are plain GPKG you can open anywhere |
+| 01 | 💾 **Auto-save** | Timed GPKG snapshots of the layers you are editing; **intervals with no edits are skipped** (compares undo-stack state and modified flags); rotation keeps the last *N*; one-click restore; save-path writable/free-space indicator and compact snapshot list; batch export to Shapefile with pre-flight summary | Crash-proof by design; snapshots are plain GPKG you can open anywhere |
 | 02 | 🗂️ **Layer switcher** | `←` / `→` cycles layer visibility inside a named group, with an on-screen hint | Keyboard-only comparison workflow; no mouse trips to the layer tree |
 | 03 | ⚡ **Quick input** | Numpad hotkeys inject configured text via the Win32 hotkey API (`SendInput`, Unicode) | Works while the map canvas has focus; never fights QGIS shortcuts; Windows-only |
 | 04 | ✅ **Attribute review (QA/QC)** | Creates `QA_Status`; paints each feature with a **simple-line outline — red = unreviewed, green = approved, purple = flagged**. The interior stays fully transparent, so selecting features only highlights the border instead of covering the basemap; `F8` approve / `F9` flag; the next unreviewed feature is auto-selected and focused with QGIS native zoom / pan; live progress dashboard; previous / next / reset; outline colours editable | A one-hand review console: mark, jump, see progress — no dialogs, no layer reload |
@@ -177,7 +189,7 @@ Distribution is equally flat: a micro-app is **one `.py` file**. Send it in a ch
 | 99 | ✨ **AI Module Studio** | Contract prompt → external LLM → AST pre-check → write to `addons/` → hot mount | The only "AI feature" that produces a **persistent QGIS tab**, not a chat window |
 | — | 🧩 **Template** | `addons/_template_addon.py`, skipped by the loader | Copy it to start a new micro-app in 15 lines |
 
-Plus the kernel UI: **Module Manager** (enable / pin / reorder / category folders / drag-and-drop tree), the **⌨️ Shortcuts** window beside it, the left **category bookmarks**, drag-and-drop tab reordering, right-click context menus, runtime **中文 / English** switch, and the rescan button.
+Plus the kernel UI: **command palette**, **current-layer suggestion bar**, **task center and operation log**, **Module Manager** (enable / pin / reorder / category folders / drag-and-drop tree), the **⌨️ Shortcuts** window beside it, the left **category bookmarks**, drag-and-drop tab reordering, right-click context menus, runtime **中文 / English** switch, and the rescan button. Long-running operations from 01, 05, 06 and 07 report progress and results to the unified task bar.
 
 ---
 
@@ -269,12 +281,14 @@ Rules of the contract: keep `title`, `order`, `setup_ui(parent_widget)`, `unload
 
 ### Option A — install from ZIP (recommended)
 
-1. Download `pro_toolbox-1.3.3.zip` from [Releases](https://github.com/KGSINYA/qgis-pro-toolbox/releases).
+1. Download `pro_toolbox-1.3.4.zip` from [Releases](https://github.com/KGSINYA/qgis-pro-toolbox/releases).
 2. QGIS → **Plugins → Manage and Install Plugins… → Install from ZIP**.
 3. Select the ZIP, install, enable **Pro Toolbox**.
 4. Open it from **Plugins → Pro Toolbox** (or the toolbar button).
 
 The ZIP root is already `pro_toolbox/` — do not re-zip the folder yourself.
+
+**Before upgrading from an installed copy:** QGIS Install from ZIP removes the old plugin directory first. Back up `addons/workspace_config.json` and any local custom modules, install the new ZIP, then restore the runtime files and fully restart QGIS.
 
 ### Option B — clone into the profile
 
@@ -296,8 +310,8 @@ Then enable it in the Plugin Manager and click **Rescan & Reload**.
 
 | Package | Size | Contents |
 |---|---|---|
-| `pro_toolbox-1.3.3.zip` | ≈ 8.1 MB | Plugin code + 4 offline wheels (the full experience) |
-| `pro_toolbox-1.3.3-light.zip` | ≈ 167 KB | Plugin code only; everything except Word reports works immediately |
+| `pro_toolbox-1.3.4.zip` | ≈ 8.1 MB | Plugin code + 4 offline wheels (the full experience) |
+| `pro_toolbox-1.3.4-light.zip` | ≈ 210 KB | Plugin code only; everything except Word reports works immediately |
 
 ---
 
@@ -327,6 +341,7 @@ The other nine micro-apps never touch `libs/`.
 | Key | Module | Action |
 |---|---|---|
 | `Alt+T` | Pro Toolbox | Show / hide / restore the dock (configurable in Shortcut Settings) |
+| `Ctrl+K` | Pro Toolbox | Open the global command palette (configurable; application-level scope) |
 | `Alt+1`–`Alt+5` | 08 Quick Fill | Stamp selected shapes with one of the five most recent lookup entries in the active fill group |
 | `Alt+Q` | 08 Quick Fill | Switch the active fill group (e.g. Default / Before / After) |
 | `←` / `→` | 02 Layer switcher | Cycle visibility inside the selected layer group (enable in the 02 panel first) |

@@ -236,6 +236,17 @@ class RasterAutoEnhanceAddon(BaseAddon):
             if idx >= 0:
                 self.layer_combo.setCurrentIndex(idx)
 
+    def set_target_layer(self, layer):
+        """Select a raster layer passed from the workbench context bar."""
+        if layer is None or layer.type() != QgsMapLayer.RasterLayer:
+            return False
+        self.populate_rasters()
+        idx = self.layer_combo.findData(layer.id())
+        if idx < 0:
+            return False
+        self.layer_combo.setCurrentIndex(idx)
+        return True
+
     def _snapshot_original_style(self, layer):
         """首次操作某图层前保存完整原始样式，并存入图层属性以便工程重开后可还原。"""
         lid = layer.id()

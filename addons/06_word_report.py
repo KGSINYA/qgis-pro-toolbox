@@ -9,7 +9,7 @@ from qgis.PyQt.QtWidgets import (QWidget, QVBoxLayout, QHBoxLayout, QPushButton,
                                  QLabel, QFileDialog, QSpinBox, QMessageBox,
                                  QComboBox, QLineEdit, QTableWidget,
                                  QTableWidgetItem, QHeaderView, QStackedWidget,
-                                 QGroupBox)
+                                 QGroupBox, QApplication)
 from qgis.core import QgsProject, QgsMapLayer, Qgis
 
 from base_addon import BaseAddon, tr
@@ -521,7 +521,33 @@ class WordReportAddon(BaseAddon):
 
             features = list(main_layer.getFeatures())
 
-            for feat in features:
+            total_features = len(features)
+            task_center = getattr(self, "task_center", None)
+            task = None
+            if task_center is not None:
+                task = task_center.start_task(
+                    tr("Word 报表生成", "Word report generation"),
+                    kind="report",
+                    total=total_features,
+                    cancellable=True,
+                    output_dir=os.path.dirname(os.path.abspath(save_path)),
+                )
+            self.btn_run_word.setEnabled(False)
+            self.word_table_config.setEnabled(False)
+            cancelled = False
+
+            for feature_index, feat in enumerate(features, start=1):
+                if task is not None:
+                    if task.is_cancelled():
+                        cancelled = True
+                        break
+                    task.set_progress(
+                        feature_index - 1,
+                        total_features,
+                        tr(f"正在生成第 {feature_index}/{total_features} 条记录...",
+                           f"Generating record {feature_index}/{total_features}..."),
+                    )
+                    QApplication.processEvents()
                 new_row = table.add_row()
 
                 for config_row in range(self.word_table_config.rowCount()):
@@ -600,10 +626,49 @@ class WordReportAddon(BaseAddon):
                         else:
                             cell.text = tr("无图片", "No image")
 
+            if cancelled:
+                self.btn_run_word.setEnabled(True)
+                self.word_table_config.setEnabled(True)
+                if task is not None:
+                    task.finish_cancelled(
+                        message=tr("已取消 Word 报表生成", "Word report generation cancelled")
+                    )
+                QMessageBox.information(
+                    self.dock_widget,
+                    tr("已取消", "Cancelled"),
+                    tr("已取消生成 Word 报表，未保存文件。", "Word report generation cancelled; no file was saved."),
+                )
+                return
+
             doc.save(save_path)
-            QMessageBox.information(self.dock_widget, tr("成功", "Success"), tr(f"专业版 Word 报表已生成！共导出 {len(features)} 条记录。", f"Word report generated. {len(features)} records exported."))
+            result_msg = tr(
+                f"已生成 Word 报表：{os.path.basename(save_path)}，共 {len(features)} 条记录",
+                f"Word report generated: {os.path.basename(save_path)} ({len(features)} records)",
+            )
+            if task is not None:
+                task.finish_success(
+                    message=result_msg,
+                    output_dir=os.path.dirname(os.path.abspath(save_path)),
+                )
+            self.btn_run_word.setEnabled(True)
+            self.word_table_config.setEnabled(True)
+            QMessageBox.information(
+                self.dock_widget,
+                tr("成功", "Success"),
+                tr(f"专业版 Word 报表已生成！共导出 {len(features)} 条记录。",
+                   f"Word report generated. {len(features)} records exported."),
+            )
 
         except Exception as e:
+            if hasattr(self, "btn_run_word") and self.btn_run_word is not None:
+                self.btn_run_word.setEnabled(True)
+            if hasattr(self, "word_table_config") and self.word_table_config is not None:
+                self.word_table_config.setEnabled(True)
+            if "task" in locals() and task is not None:
+                task.finish_failed(
+                    error=str(e),
+                    output_dir=os.path.dirname(os.path.abspath(save_path)) if save_path else "",
+                )
             QMessageBox.critical(self.dock_widget, tr("生成失败", "Generation failed"), tr(f"错误详情: {str(e)}", f"Error details: {str(e)}"))
 
             def word_refresh_layers(self):

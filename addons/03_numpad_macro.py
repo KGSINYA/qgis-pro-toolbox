@@ -110,6 +110,31 @@ class NumpadMacroAddon(BaseAddon):
         self.active_macros = {}
         self.config_file = os.path.join(self.plugin_dir, "numpad_macro_config.json")
 
+    def get_commands(self):
+        running = bool(self.shortcut_thread and self.shortcut_thread.isRunning())
+        return [
+            {
+                "id": "toggle_service",
+                "title": (
+                    tr("停止快捷输入服务", "Stop quick input service")
+                    if running
+                    else tr("启动快捷输入服务", "Start quick input service")
+                ),
+                "subtitle": tr("快捷输入", "Quick Input"),
+                "keywords": ["快捷输入", "小键盘", "启动", "停止", "quick input", "numpad"],
+                "icon": "⚡",
+                "callback": self.toggle_macro,
+            },
+            {
+                "id": "save_config",
+                "title": tr("保存快捷输入配置", "Save quick input configuration"),
+                "subtitle": tr("快捷输入", "Quick Input"),
+                "keywords": ["快捷输入", "保存配置", "quick input", "save"],
+                "icon": "💾",
+                "callback": self.save_macro_config,
+            },
+        ]
+
     def unload(self):
         if self.shortcut_thread and self.shortcut_thread.isRunning():
             self.shortcut_thread.stop()

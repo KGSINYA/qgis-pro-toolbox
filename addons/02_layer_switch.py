@@ -13,6 +13,30 @@ class LayerSwitchAddon(BaseAddon):
         super().__init__(iface, dock_widget, plugin_dir)
         self.ls_is_active = False
 
+    def get_commands(self):
+        return [
+            {
+                "id": "refresh_groups",
+                "title": tr("刷新图层组列表", "Refresh layer groups"),
+                "subtitle": tr("图层切换", "Layer switcher"),
+                "keywords": ["图层组", "刷新", "layer group", "refresh"],
+                "icon": "🔄",
+                "callback": self.ls_refresh_groups,
+            },
+            {
+                "id": "toggle_shortcuts",
+                "title": (
+                    tr("关闭图层切换快捷键", "Disable layer switch shortcuts")
+                    if self.ls_is_active
+                    else tr("开启图层切换快捷键", "Enable layer switch shortcuts")
+                ),
+                "subtitle": tr("图层切换", "Layer switcher"),
+                "keywords": ["图层切换", "快捷键", "左右键", "layer switch", "shortcut"],
+                "icon": "🗂️",
+                "callback": self.ls_toggle_status,
+            },
+        ]
+
     def unload(self):
         if self.ls_is_active:
             self.ls_toggle_status()

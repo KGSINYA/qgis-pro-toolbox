@@ -4,22 +4,18 @@ import importlib.util
 import inspect
 import json
 import os
-import re
 import shutil
 import sys
 import traceback
 
-from qgis.PyQt.QtCore import Qt, QMimeData, QUrl
-from qgis.PyQt.QtGui import QColor, QDesktopServices, QDrag, QIcon, QKeySequence
+from qgis.PyQt.QtCore import QPoint, Qt, QTimer
+from qgis.PyQt.QtGui import QIcon, QKeySequence
 from qgis.PyQt.QtWidgets import (
-    QAbstractItemView, QAction, QComboBox, QDialog, QDockWidget,
-    QFileDialog, QFrame, QHBoxLayout, QHeaderView, QInputDialog,
-    QKeySequenceEdit, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu,
-    QMessageBox, QPushButton, QShortcut, QTabBar, QTabWidget, QTableWidget,
-    QTableWidgetItem, QTextEdit, QToolButton, QTreeWidget, QTreeWidgetItem,
-    QVBoxLayout, QWidget,
+    QAction, QComboBox, QFileDialog, QFrame, QHBoxLayout, QInputDialog,
+    QLabel, QLineEdit, QListWidget, QListWidgetItem, QMenu, QMessageBox,
+    QPushButton, QScrollArea, QSizePolicy, QTabWidget, QVBoxLayout, QWidget,
 )
-from qgis.core import Qgis, QgsSettings
+from qgis.core import Qgis, QgsMapLayer
 
 current_dir = os.path.dirname(__file__)
 if current_dir not in sys.path:
@@ -29,157 +25,62 @@ from base_addon import BaseAddon
 from i18n import LANG_EN, LANG_ZH, current_language, set_language, tr
 from safe_log import log_ignored
 
-STUDIO_FILE = "99_module_studio.py"
-MIME_TAB_RELID = "application/x-protoolbox-relid"
-MIME_TREE_RELID = "application/x-protoolbox-tree-relid"
-INVALID_FS_CHARS = re.compile(r'[<>:"/\\|?*\x00-\x1f]')
-
-# Shortcut overrides are stored per module (rel_id) inside workspace_config.json.
-# The plugin's own toggle action uses this reserved key instead of a rel_id.
-PLUGIN_SHORTCUT_ID = "__plugin__"
-DEFAULT_PLUGIN_SHORTCUT = "Alt+T"
-
-DEFAULT_CATEGORY_FOLDERS = [
-    "01_通用核心模块",
-    "02_遥感影像处理",
-    "03_矢量与拓扑处理",
-    "04_属性与报表工具",
-]
-
-BUILTIN_FOLDER_I18N = {
-    "01_通用核心模块": ("01_通用核心模块", "01_Core & General"),
-    "01_general": ("01_通用核心模块", "01_Core & General"),
-    "02_遥感影像处理": ("02_遥感影像处理", "02_Raster & Imagery"),
-    "02_raster": ("02_遥感影像处理", "02_Raster & Imagery"),
-    "03_矢量与拓扑处理": ("03_矢量与拓扑处理", "03_Vector & Topology"),
-    "03_vector": ("03_矢量与拓扑处理", "03_Vector & Topology"),
-    "04_属性与报表工具": ("04_属性与报表工具", "04_Attributes & Reports"),
-    "04_qa_report": ("04_属性与报表工具", "04_Attributes & Reports"),
-}
-
-def _split_bilingual(text):
-    parts = [p.strip() for p in text.split("|", 1)]
-    return parts[0], parts[1]
-
-def _normalize_custom_orders(orders):
-    """把旧版 10/20/30... 权重迁移为 1/2/3... 名次，避免排序权重越滚越大。"""
-    if not isinstance(orders, dict) or not orders:
-        return orders if isinstance(orders, dict) else {}
-    normalized = {}
-    for rel_id, value in orders.items():
-        if str(rel_id).endswith(STUDIO_FILE):
-            normalized[rel_id] = value
-            continue
-        if isinstance(value, bool) or not isinstance(value, int) or value <= 0 or value % 10 != 0:
-            return orders
-        normalized[rel_id] = value // 10
-    return normalized
-
-def _sanitize_folder_input(raw_text):
-    """解析用户输入的分类名（支持 '中文 | English'），返回 (folder_name, alias_dict_or_None, error_msg)。"""
-    raw = (raw_text or "").strip()
-    if not raw:
-        return None, None, tr("分类名称不能为空。", "Category name cannot be empty.")
-
-    alias_entry = None
-    if "|" in raw:
-        zh_name, en_name = _split_bilingual(raw)
-        if not zh_name:
-            return None, None, tr("“|”左侧的目录名称不能为空。", "Folder name before '|' cannot be empty.")
-        base_name = zh_name
-        alias_entry = {"zh": zh_name, "en": en_name or zh_name}
-    else:
-        base_name = raw
-
-    clean = INVALID_FS_CHARS.sub("_", base_name).strip(" .")
-    if not clean:
-        return None, None, tr("分类名称包含非法字符或无效。", "Category name is invalid.")
-    if clean.startswith(("_", ".")):
-        return None, None, tr(
-            "分类名称不能以“_”或“.”开头（会被扫描器忽略）。",
-            "Category name cannot start with '_' or '.' (ignored by scanner).",
-        )
-    return clean, alias_entry, None
-
-def _extract_py_urls(mime):
-    if not mime.hasUrls():
-        return []
-    result = []
-    for url in mime.urls():
-        path = url.toLocalFile()
-        if path and path.endswith(".py") and os.path.isfile(path):
-            result.append(path)
-    return result
-
-def format_folder_display(folder_name, plugin_config=None):
-    """根据当前语言返回分类文件夹的显示名称。"""
-    if not folder_name:
-        return tr("📂 根目录未归类", "📂 Root Uncategorized")
-    is_zh = current_language() == LANG_ZH
-    if plugin_config:
-        alias = plugin_config.get("folder_aliases", {}).get(folder_name)
-        if isinstance(alias, dict):
-            return alias.get("zh" if is_zh else "en", folder_name)
-        if isinstance(alias, str) and "|" in alias:
-            zh_n, en_n = _split_bilingual(alias)
-            return zh_n if is_zh else en_n
-    if "|" in folder_name:
-        zh_n, en_n = _split_bilingual(folder_name)
-        return zh_n if is_zh else en_n
-    if folder_name in BUILTIN_FOLDER_I18N:
-        zh_n, en_n = BUILTIN_FOLDER_I18N[folder_name]
-        return zh_n if is_zh else en_n
-    return folder_name
-
-def open_in_system_explorer(path, select_file=False):
-    """使用系统默认文件管理器打开目录（跨平台 Qt 实现）。"""
-    try:
-        norm = os.path.normpath(path)
-        target = os.path.dirname(norm) if os.path.isfile(norm) else norm
-        if os.path.isdir(target):
-            QDesktopServices.openUrl(QUrl.fromLocalFile(target))
-    except Exception as exc:
-        log_ignored("main.py:open_in_system_explorer", exc)
-
-def _apply_windows_taskbar_style(widget):
-    """在 Windows 下为浮动窗口启用任务栏图标（归组到 QGIS 任务栏下，最小化不再缩到左下角）。"""
-    if sys.platform != "win32" or widget is None:
-        return
-    try:
-        import ctypes
-        from ctypes import wintypes
-
-        GWL_EXSTYLE = -20
-        WS_EX_TOOLWINDOW = 0x00000080
-        WS_EX_APPWINDOW = 0x00040000
-        SWP_NOMOVE = 0x0002
-        SWP_NOSIZE = 0x0001
-        SWP_NOZORDER = 0x0004
-        SWP_FRAMECHANGED = 0x0020
-
-        user32 = ctypes.windll.user32
-        user32.GetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int]
-        user32.GetWindowLongW.restype = ctypes.c_long
-        user32.SetWindowLongW.argtypes = [wintypes.HWND, ctypes.c_int, ctypes.c_long]
-        user32.SetWindowLongW.restype = ctypes.c_long
-        user32.SetWindowPos.argtypes = [
-            wintypes.HWND, wintypes.HWND,
-            ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
-            ctypes.c_uint,
-        ]
-        user32.SetWindowPos.restype = wintypes.BOOL
-
-        hwnd = int(widget.winId())
-        ex_style = user32.GetWindowLongW(hwnd, GWL_EXSTYLE)
-        new_style = (ex_style | WS_EX_APPWINDOW) & ~WS_EX_TOOLWINDOW
-        if new_style != ex_style:
-            user32.SetWindowLongW(hwnd, GWL_EXSTYLE, new_style)
-            user32.SetWindowPos(
-                hwnd, 0, 0, 0, 0, 0,
-                SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_FRAMECHANGED,
-            )
-    except Exception as exc:
-        log_ignored("main.py:_apply_windows_taskbar_style", exc)
+# Internal modules are kept importable from both QGIS package loading
+# (pro_toolbox.main) and headless/tests top-level main.py loading.
+try:
+    from .pt_core.constants import (
+        BUILTIN_FOLDER_I18N, DEFAULT_CATEGORY_FOLDERS, DEFAULT_PALETTE_SHORTCUT,
+        DEFAULT_PLUGIN_SHORTCUT, INVALID_FS_CHARS, MIME_TAB_RELID, MIME_TREE_RELID,
+        PLUGIN_PALETTE_ID, PLUGIN_SHORTCUT_ID, STUDIO_FILE,
+    )
+    from .pt_core.context import (
+        DEFAULT_CONTEXT_RULES, detect_layer_kind, find_module_rel_id,
+    )
+    from .pt_core.commands import get_default_module_keywords
+    from .pt_core.task_center import TaskCenter
+    from .pt_core.helpers import (
+        _extract_py_urls, _normalize_custom_orders, _sanitize_folder_input,
+        _split_bilingual, format_folder_display, open_in_system_explorer,
+    )
+    from .pt_ui.command_palette import CommandPaletteDialog, collect_locate_commands
+    from .pt_ui.context_bar import ContextBar
+    from .pt_ui.module_manager import ModuleManagerDialog
+    from .pt_ui.shortcut_settings import (
+        ShortcutSettingsDialog, _portable_key, _shortcut_context_label,
+        collect_qgis_shortcuts,
+    )
+    from .pt_ui.task_bar import TaskBar, TaskLogDialog
+    from .pt_ui.widgets import (
+        DraggableTabBar, DropSidebarList, StatefulDockWidget,
+        _apply_windows_taskbar_style,
+    )
+except ImportError:
+    from pt_core.constants import (
+        BUILTIN_FOLDER_I18N, DEFAULT_CATEGORY_FOLDERS, DEFAULT_PALETTE_SHORTCUT,
+        DEFAULT_PLUGIN_SHORTCUT, INVALID_FS_CHARS, MIME_TAB_RELID, MIME_TREE_RELID,
+        PLUGIN_PALETTE_ID, PLUGIN_SHORTCUT_ID, STUDIO_FILE,
+    )
+    from pt_core.context import (
+        DEFAULT_CONTEXT_RULES, detect_layer_kind, find_module_rel_id,
+    )
+    from pt_core.commands import get_default_module_keywords
+    from pt_core.task_center import TaskCenter
+    from pt_core.helpers import (
+        _extract_py_urls, _normalize_custom_orders, _sanitize_folder_input,
+        _split_bilingual, format_folder_display, open_in_system_explorer,
+    )
+    from pt_ui.command_palette import CommandPaletteDialog, collect_locate_commands
+    from pt_ui.context_bar import ContextBar
+    from pt_ui.module_manager import ModuleManagerDialog
+    from pt_ui.shortcut_settings import (
+        ShortcutSettingsDialog, _portable_key, _shortcut_context_label,
+        collect_qgis_shortcuts,
+    )
+    from pt_ui.task_bar import TaskBar, TaskLogDialog
+    from pt_ui.widgets import (
+        DraggableTabBar, DropSidebarList, StatefulDockWidget,
+        _apply_windows_taskbar_style,
+    )
 
 def _ensure_core_modules():
     global tr, current_language, set_language, BaseAddon
@@ -220,1135 +121,6 @@ def _ensure_core_modules():
     BaseAddon = base_mod.BaseAddon
     return i18n_mod, base_mod
 
-class StatefulDockWidget(QDockWidget):
-    """支持在隐藏或关闭时自动保存几何尺寸与停靠状态的 DockWidget。"""
-
-    def __init__(self, plugin, title, parent=None):
-        super().__init__(title, parent)
-        self.plugin = plugin
-
-    def closeEvent(self, event):
-        self.plugin.save_window_state()
-        super().closeEvent(event)
-
-    def hideEvent(self, event):
-        if not self.isMinimized():
-            self.plugin.save_window_state()
-        super().hideEvent(event)
-
-class DraggableTabBar(QTabBar):
-    """支持栏内左右拖拽排序及拖出归类的自定义 TabBar。"""
-
-    def __init__(self, plugin, parent=None):
-        super().__init__(parent)
-        self.plugin = plugin
-        self._drag_start_pos = None
-        self._drag_tab_index = -1
-        self.setMovable(True)
-        self.setContextMenuPolicy(Qt.CustomContextMenu)
-        self.customContextMenuRequested.connect(self._on_context_menu)
-        self.tabMoved.connect(self.plugin.on_main_tab_reordered)
-
-    def mousePressEvent(self, event):
-        if event.button() == Qt.LeftButton:
-            self._drag_start_pos = event.pos()
-            self._drag_tab_index = self.tabAt(event.pos())
-        super().mousePressEvent(event)
-
-    def mouseMoveEvent(self, event):
-        if (
-            event.buttons() & Qt.LeftButton
-            and self._drag_start_pos is not None
-            and self._drag_tab_index >= 0
-        ):
-            pos = event.pos()
-            if pos.x() < -12 or pos.y() < -18 or pos.y() > self.height() + 18:
-                idx = self.currentIndex() if self.currentIndex() >= 0 else self._drag_tab_index
-                rel_id = self.plugin.get_tab_rel_id(idx)
-                if rel_id:
-                    self._drag_start_pos = None
-                    self._drag_tab_index = -1
-                    drag = QDrag(self)
-                    mime = QMimeData()
-                    mime.setData(MIME_TAB_RELID, rel_id.encode("utf-8"))
-                    mime.setText(rel_id)
-                    drag.setMimeData(mime)
-                    drag.exec_(Qt.MoveAction)
-                    return
-        super().mouseMoveEvent(event)
-
-    def mouseReleaseEvent(self, event):
-        self._drag_start_pos = None
-        self._drag_tab_index = -1
-        super().mouseReleaseEvent(event)
-
-    def _on_context_menu(self, pos):
-        idx = self.tabAt(pos)
-        rel_id = self.plugin.get_tab_rel_id(idx) if idx >= 0 else None
-        if rel_id:
-            self.plugin.show_module_tab_context_menu(rel_id, self.mapToGlobal(pos))
-
-class DropSidebarList(QListWidget):
-    """支持模块拖拽归类及外部 .py 拖入安装的侧边栏。"""
-
-    def __init__(self, plugin, parent=None):
-        super().__init__(parent)
-        self.plugin = plugin
-        self.setAcceptDrops(True)
-        self.setDragDropMode(QAbstractItemView.DropOnly)
-        self.setContextMenuPolicy(Qt.CustomContextMenu)
-        self.customContextMenuRequested.connect(self.plugin.on_sidebar_context_menu)
-        self.itemDoubleClicked.connect(self.plugin.on_sidebar_item_double_clicked)
-
-    def _can_accept(self, mime):
-        return mime.hasFormat(MIME_TAB_RELID) or mime.hasUrls()
-
-    def dragEnterEvent(self, event):
-        if self._can_accept(event.mimeData()):
-            event.acceptProposedAction()
-        else:
-            super().dragEnterEvent(event)
-
-    def dragMoveEvent(self, event):
-        if self._can_accept(event.mimeData()):
-            item = self.itemAt(event.pos())
-            if item:
-                self.setCurrentItem(item)
-            event.acceptProposedAction()
-        else:
-            super().dragMoveEvent(event)
-
-    def dropEvent(self, event):
-        item = self.itemAt(event.pos())
-        nav_id = item.data(Qt.UserRole) if item else "cat:__root__"
-        mime = event.mimeData()
-
-        if mime.hasFormat(MIME_TAB_RELID):
-            rel_id = bytes(mime.data(MIME_TAB_RELID)).decode("utf-8")
-            self.plugin.handle_module_dropped_to_nav(rel_id, nav_id)
-            event.acceptProposedAction()
-            return
-
-        py_files = _extract_py_urls(mime)
-        if py_files:
-            self.plugin.handle_external_py_dropped(py_files, nav_id)
-            event.acceptProposedAction()
-            return
-
-        super().dropEvent(event)
-
-class ManagerDragTreeWidget(QTreeWidget):
-    """支持内部拖拽归类/排序及外部 .py 拖入的树形控件。"""
-
-    def __init__(self, dialog, parent=None):
-        super().__init__(parent)
-        self.dialog = dialog
-        self.setAcceptDrops(True)
-        self.setDragEnabled(True)
-        self.setDragDropMode(QAbstractItemView.DragDrop)
-        self.setDefaultDropAction(Qt.MoveAction)
-
-    def _can_accept(self, mime):
-        return (
-            mime.hasFormat(MIME_TREE_RELID)
-            or mime.hasFormat(MIME_TAB_RELID)
-            or mime.hasUrls()
-        )
-
-    def startDrag(self, supportedActions):
-        item = self.currentItem()
-        if not item or item.parent() is None:
-            return
-        rel_id = item.data(0, Qt.UserRole)
-        if not rel_id:
-            return
-        drag = QDrag(self)
-        mime = QMimeData()
-        mime.setData(MIME_TREE_RELID, rel_id.encode("utf-8"))
-        mime.setText(rel_id)
-        drag.setMimeData(mime)
-        drag.exec_(Qt.MoveAction)
-
-    def dragEnterEvent(self, event):
-        if self._can_accept(event.mimeData()):
-            event.acceptProposedAction()
-        else:
-            super().dragEnterEvent(event)
-
-    def dragMoveEvent(self, event):
-        if self._can_accept(event.mimeData()):
-            target = self.itemAt(event.pos())
-            if target:
-                self.setCurrentItem(target)
-            event.acceptProposedAction()
-        else:
-            super().dragMoveEvent(event)
-
-    def dropEvent(self, event):
-        mime = event.mimeData()
-        target = self.itemAt(event.pos())
-        target_folder = ""
-        insert_before = None
-
-        if target is not None:
-            if target.parent() is None:
-                target_folder = target.data(0, Qt.UserRole) or ""
-            else:
-                target_folder = target.parent().data(0, Qt.UserRole) or ""
-                insert_before = target.data(0, Qt.UserRole)
-
-        for fmt in (MIME_TREE_RELID, MIME_TAB_RELID):
-            if mime.hasFormat(fmt):
-                rel_id = bytes(mime.data(fmt)).decode("utf-8")
-                self.dialog.handle_tree_module_drop(rel_id, target_folder, insert_before)
-                event.acceptProposedAction()
-                return
-
-        py_files = _extract_py_urls(mime)
-        if py_files:
-            nav_id = f"cat:{target_folder}" if target_folder else "cat:__root__"
-            self.dialog.plugin.handle_external_py_dropped(py_files, nav_id)
-            self.dialog._populate_tree()
-            event.acceptProposedAction()
-            return
-
-        super().dropEvent(event)
-
-class ModuleManagerDialog(QDialog):
-    """模块与分类管理对话框（支持异常查看与配置导入导出）。"""
-
-    def __init__(self, plugin):
-        super().__init__(plugin.dock_widget)
-        self.plugin = plugin
-        self.setWindowTitle(tr("模块与分类管理", "Module & Category Manager"))
-        self.resize(800, 580)
-        self._build_ui()
-        self._populate_tree()
-
-    def _build_ui(self):
-        layout = QVBoxLayout(self)
-
-        tip = QLabel(tr(
-            "<b>操作说明：</b><br>"
-            "• <b>拖拽操作：</b>将模块拖入其他分类文件夹或上下拖动排序；也可从外部直接拖入 <code>.py</code> 文件。<br>"
-            "• <b>右键与排错：</b>右键任意文件夹或模块可管理；标红的异常模块可<b>双击或右键查看完整报错堆栈</b>。<br>"
-            "• <b>团队同步：</b>支持导出/导入工作台配置（含分类别名、排序、常驻与启用状态）。",
-            "<b>Instructions:</b><br>"
-            "• <b>Drag & Drop:</b> Drag modules between folders to categorize, drag up/down to reorder, or drop external <code>.py</code> files.<br>"
-            "• <b>Context Menu & Debug:</b> Right-click any item for options; double-click red error modules to view full traceback.<br>"
-            "• <b>Team Sync:</b> Export or import workspace configurations (aliases, order, pinned & enabled states).",
-        ))
-        tip.setWordWrap(True)
-        tip.setStyleSheet("background:#F1F5F9; color:#334155; padding:8px; border:1px solid #CBD5E1; border-radius:4px;")
-        layout.addWidget(tip)
-
-        top_bar = QHBoxLayout()
-        for label, cb in [
-            (tr("📁 新建分类文件夹", "📁 New Category Folder"), self._create_category_folder),
-            (tr("📥 导入外部 .py 模块...", "📥 Import .py Module..."), lambda: self._import_external_py("")),
-            (tr("📂 打开 addons 目录", "📂 Open addons/ Directory"), lambda: open_in_system_explorer(self.plugin.addons_dir)),
-            (tr("📤 导出配置...", "📤 Export Config..."), self._export_config),
-            (tr("📥 导入配置...", "📥 Import Config..."), self._import_config),
-        ]:
-            btn = QPushButton(label)
-            btn.setStyleSheet("padding: 5px 10px;")
-            btn.clicked.connect(cb)
-            top_bar.addWidget(btn)
-        top_bar.addStretch()
-        layout.addLayout(top_bar)
-
-        self.tree = ManagerDragTreeWidget(self)
-        self.tree.setHeaderLabels([
-            tr("模块名称 / 分类目录", "Module / Category Folder"),
-            tr("状态 / 属性", "Status / Pin Mode"),
-            tr("相对路径", "Relative Path"),
-            tr("排序权重", "Order"),
-        ])
-        self.tree.header().setSectionResizeMode(0, QHeaderView.Stretch)
-        for col in (1, 2, 3):
-            self.tree.header().setSectionResizeMode(col, QHeaderView.ResizeToContents)
-        self.tree.setSelectionMode(QAbstractItemView.SingleSelection)
-        self.tree.setContextMenuPolicy(Qt.CustomContextMenu)
-        self.tree.customContextMenuRequested.connect(self._on_tree_context_menu)
-        self.tree.itemDoubleClicked.connect(self._on_tree_item_double_clicked)
-        layout.addWidget(self.tree, 1)
-
-        ctrl_bar = QHBoxLayout()
-        for label, cb in [
-            (tr("☑️ 全部启用", "☑️ Enable All"), lambda: self._set_all_checked(True)),
-            (tr("⬜ 全部禁用", "⬜ Disable All"), lambda: self._set_all_checked(False)),
-            (tr("📌 切换全局常驻", "📌 Toggle Global Pin"), self._toggle_pin_selected),
-        ]:
-            btn = QPushButton(label)
-            btn.clicked.connect(cb)
-            ctrl_bar.addWidget(btn)
-        ctrl_bar.addStretch()
-        for label, cb in [
-            (tr("⬆️ 上移", "⬆️ Up"), lambda: self._move_selected(-1)),
-            (tr("⬇️ 下移", "⬇️ Down"), lambda: self._move_selected(1)),
-            (tr("📁 移动至分类...", "📁 Move to Category..."), self._move_to_subfolder),
-        ]:
-            btn = QPushButton(label)
-            btn.clicked.connect(cb)
-            ctrl_bar.addWidget(btn)
-        layout.addLayout(ctrl_bar)
-
-        bottom_bar = QHBoxLayout()
-        bottom_bar.addStretch()
-        btn_save = QPushButton(tr("保存并刷新", "Save & Refresh"))
-        btn_save.setStyleSheet(
-            "QPushButton { background-color: #1976D2; color: white; font-weight: bold; padding: 6px 16px; border-radius: 4px; }"
-        )
-        btn_save.clicked.connect(self._save_and_apply)
-
-        btn_cancel = QPushButton(tr("取消", "Cancel"))
-        btn_cancel.setStyleSheet("padding: 6px 14px;")
-        btn_cancel.clicked.connect(self.reject)
-
-        bottom_bar.addWidget(btn_save)
-        bottom_bar.addWidget(btn_cancel)
-        layout.addLayout(bottom_bar)
-
-    def _populate_tree(self, select_rel_id=None, discovered=None):
-        self.tree.blockSignals(True)
-        self.tree.clear()
-
-        discovered = discovered if discovered is not None else self.plugin.discover_all_addon_classes()
-        disabled_set = set(self.plugin.config.get("disabled_modules", []))
-        custom_orders = self.plugin.config.get("custom_orders", {})
-        pinned_set = set(self.plugin.config.get("pinned_modules", []))
-
-        groups = {"": []}
-        for folder in self.plugin.get_all_subfolders(include_empty=True):
-            groups[folder] = []
-
-        discovered_rel_ids = set()
-        for item in discovered:
-            groups.setdefault(item["category"], []).append(item)
-            discovered_rel_ids.add(item["rel_id"])
-
-        # 将扫描阶段语法或导入报错的 .py 文件也纳入树中展示，方便用户排查或删除
-        for err_rel_id, err_tb in self.plugin.broken_modules.items():
-            if err_rel_id not in discovered_rel_ids:
-                cat = os.path.dirname(err_rel_id).replace("\\", "/")
-                groups.setdefault(cat, []).append({
-                    "cls": None,
-                    "category": cat,
-                    "filepath": os.path.join(self.plugin.addons_dir, err_rel_id),
-                    "rel_id": err_rel_id,
-                    "default_order": 999,
-                    "error": err_tb,
-                })
-
-        item_to_select = None
-        for cat_name in sorted(groups.keys()):
-            items = groups[cat_name]
-            cat_node = QTreeWidgetItem(self.tree)
-            if cat_name == "":
-                label = tr(f"📂 addons 根目录未归类 ({len(items)})", f"📂 addons/ Root Uncategorized ({len(items)})")
-            else:
-                label = f"📁 {format_folder_display(cat_name, self.plugin.config)} ({len(items)})"
-            cat_node.setText(0, label)
-            cat_node.setData(0, Qt.UserRole, cat_name)
-            cat_node.setFlags(
-                (cat_node.flags() | Qt.ItemIsAutoTristate | Qt.ItemIsUserCheckable | Qt.ItemIsDropEnabled)
-                & ~Qt.ItemIsDragEnabled
-            )
-            cat_node.setExpanded(True)
-
-            items.sort(key=self.plugin._addon_sort_key)
-            for info in items:
-                child = QTreeWidgetItem(cat_node)
-                rel_id = info["rel_id"]
-                err_msg = info.get("error") or self.plugin.broken_modules.get(rel_id)
-                is_pinned = (rel_id in pinned_set) or rel_id.endswith(STUDIO_FILE)
-
-                if info.get("cls") is not None:
-                    title_text = getattr(info["cls"], "title", info["cls"].__name__)
-                else:
-                    title_text = f"⚠️ {os.path.basename(rel_id)}"
-
-                child.setText(0, title_text)
-                if err_msg:
-                    child.setText(1, tr("❌ 加载异常 (双击查看)", "❌ Error (Double-click)"))
-                    for col in range(4):
-                        child.setForeground(col, QColor("#DC2626"))
-                    child.setToolTip(0, tr("双击或右键查看详细错误堆栈", "Double-click or right-click to view error traceback"))
-                else:
-                    child.setText(1, tr("📌 全局常驻", "📌 Pinned") if is_pinned else tr("常规", "Normal"))
-
-                child.setText(2, rel_id)
-                eff_order = 999999 if rel_id.endswith(STUDIO_FILE) else custom_orders.get(rel_id, info["default_order"])
-                child.setText(3, str(eff_order))
-                child.setData(0, Qt.UserRole, rel_id)
-                child.setFlags(child.flags() | Qt.ItemIsDragEnabled | Qt.ItemIsDropEnabled | Qt.ItemIsUserCheckable)
-                child.setCheckState(0, Qt.Unchecked if rel_id in disabled_set else Qt.Checked)
-                if select_rel_id and rel_id == select_rel_id:
-                    item_to_select = child
-
-        self.tree.blockSignals(False)
-        if item_to_select:
-            self.tree.setCurrentItem(item_to_select)
-
-    def _show_error_detail(self, rel_id):
-        err_msg = self.plugin.broken_modules.get(rel_id)
-        if not err_msg:
-            return
-        dlg = QDialog(self)
-        dlg.setWindowTitle(tr(f"模块异常详情 - {rel_id}", f"Module Error Details - {rel_id}"))
-        dlg.resize(660, 420)
-        lay = QVBoxLayout(dlg)
-        lbl = QLabel(tr(
-            f"<b>模块文件：</b><code>{rel_id}</code><br>以下为完整 Python 异常堆栈信息：",
-            f"<b>Module File:</b> <code>{rel_id}</code><br>Full Python traceback:",
-        ))
-        lay.addWidget(lbl)
-        txt = QTextEdit()
-        txt.setReadOnly(True)
-        txt.setPlainText(err_msg)
-        txt.setStyleSheet("font-family: Consolas, Monaco, monospace; font-size: 12px; background: #1E293B; color: #F8FAFC; padding: 8px;")
-        lay.addWidget(txt, 1)
-        btn_close = QPushButton(tr("关闭", "Close"))
-        btn_close.clicked.connect(dlg.accept)
-        lay.addWidget(btn_close, alignment=Qt.AlignRight)
-        dlg.exec_()
-
-    def _export_config(self):
-        self._sync_tree_state_to_config()
-        path, _ = QFileDialog.getSaveFileName(
-            self,
-            tr("导出 Pro Toolbox 工作台配置", "Export Pro Toolbox Configuration"),
-            "pro_toolbox_config.json",
-            "JSON Files (*.json)",
-        )
-        if not path:
-            return
-        export_keys = (
-            "pinned_modules", "disabled_modules", "custom_orders", "folder_aliases",
-            "shortcut_overrides", "show_left_sidebar",
-        )
-        payload = {k: self.plugin.config.get(k) for k in export_keys if k in self.plugin.config}
-        try:
-            with open(path, "w", encoding="utf-8") as f:
-                json.dump(payload, f, ensure_ascii=False, indent=2)
-            QMessageBox.information(self, tr("导出成功", "Export Successful"), tr(f"配置已导出至：\n{path}", f"Configuration exported to:\n{path}"))
-        except Exception as exc:
-            QMessageBox.critical(self, tr("导出失败", "Export Failed"), str(exc))
-
-    def _import_config(self):
-        path, _ = QFileDialog.getOpenFileName(
-            self,
-            tr("导入 Pro Toolbox 工作台配置", "Import Pro Toolbox Configuration"),
-            "",
-            "JSON Files (*.json)",
-        )
-        if not path:
-            return
-        try:
-            with open(path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-            if not isinstance(data, dict):
-                raise ValueError("Invalid JSON object")
-            for k in (
-                "pinned_modules", "disabled_modules", "custom_orders", "folder_aliases",
-                "shortcut_overrides", "show_left_sidebar",
-            ):
-                if k in data:
-                    self.plugin.config[k] = data[k]
-            self.plugin.config["custom_orders"] = _normalize_custom_orders(
-                self.plugin.config.get("custom_orders", {})
-            )
-            for folder in self.plugin.config.get("folder_aliases", {}).keys():
-                os.makedirs(os.path.join(self.plugin.addons_dir, folder), exist_ok=True)
-            self.plugin.save_config()
-            self._populate_tree()
-            self.plugin._reload_all()
-            QMessageBox.information(self, tr("导入成功", "Import Successful"), tr("工作台配置已导入并生效。", "Configuration imported and applied."))
-        except Exception as exc:
-            QMessageBox.critical(self, tr("导入失败", "Import Failed"), str(exc))
-
-    def _refresh_order_column(self):
-        """同步刷新树中所有节点的全局排序权重列，确保显示与持久化一致。"""
-        root = self.tree.invisibleRootItem()
-        rank = 1
-        for i in range(root.childCount()):
-            cat_node = root.child(i)
-            for j in range(cat_node.childCount()):
-                ch = cat_node.child(j)
-                rel_id = ch.data(0, Qt.UserRole) or ""
-                if rel_id.endswith(STUDIO_FILE):
-                    ch.setText(3, "999999")
-                else:
-                    ch.setText(3, str(rank))
-                    rank += 1
-
-    def _sync_tree_state_to_config(self):
-        disabled = []
-        custom_orders = self.plugin.config.setdefault("custom_orders", {})
-        root = self.tree.invisibleRootItem()
-        rank = 1
-        for i in range(root.childCount()):
-            cat_node = root.child(i)
-            for j in range(cat_node.childCount()):
-                ch = cat_node.child(j)
-                rel_id = ch.data(0, Qt.UserRole)
-                if not rel_id:
-                    continue
-                if ch.checkState(0) != Qt.Checked:
-                    disabled.append(rel_id)
-                if not rel_id.endswith(STUDIO_FILE):
-                    custom_orders[rel_id] = rank
-                    rank += 1
-
-        self.plugin.config["disabled_modules"] = disabled
-        self.plugin.config.setdefault("workspaces", {})["🌟 全部模块 (All)"] = {"disabled": disabled}
-        self.plugin.save_config()
-
-    def handle_tree_module_drop(self, rel_id, target_folder, insert_before_rel_id=None):
-        self._sync_tree_state_to_config()
-        new_rel_id = self.plugin.move_module_file(rel_id, target_folder)
-        if not new_rel_id:
-            return
-
-        discovered = self.plugin.discover_all_addon_classes()
-        if insert_before_rel_id and insert_before_rel_id != new_rel_id:
-            custom_orders = self.plugin.config.setdefault("custom_orders", {})
-            discovered.sort(key=self.plugin._addon_sort_key)
-            ordered = [d["rel_id"] for d in discovered if not d["rel_id"].endswith(STUDIO_FILE)]
-            if new_rel_id in ordered:
-                ordered.remove(new_rel_id)
-            if insert_before_rel_id in ordered:
-                ordered.insert(ordered.index(insert_before_rel_id), new_rel_id)
-            else:
-                ordered.append(new_rel_id)
-            for idx, r_id in enumerate(ordered):
-                custom_orders[r_id] = idx + 1
-            self.plugin.save_config()
-
-        self._populate_tree(select_rel_id=new_rel_id, discovered=discovered)
-        self.plugin._reload_all(discovered=discovered)
-
-    def _on_tree_item_double_clicked(self, item, column):
-        if not item:
-            return
-        if item.parent() is None:
-            folder_name = item.data(0, Qt.UserRole)
-            if folder_name:
-                self.plugin.prompt_rename_category_folder(folder_name)
-                self._populate_tree()
-        else:
-            rel_id = item.data(0, Qt.UserRole)
-            if rel_id in self.plugin.broken_modules:
-                self._show_error_detail(rel_id)
-
-    def _on_tree_context_menu(self, pos):
-        item = self.tree.itemAt(pos)
-        menu = QMenu(self.tree)
-
-        if item is None:
-            menu.addAction(tr("📁 新建分类文件夹...", "📁 New Category Folder...")).triggered.connect(self._create_category_folder)
-            menu.addAction(tr("📥 导入外部 .py 模块至根目录...", "📥 Import .py to Root...")).triggered.connect(lambda: self._import_external_py(""))
-            menu.addSeparator()
-            menu.addAction(tr("📂 打开 addons 目录", "📂 Open addons/ Directory")).triggered.connect(
-                lambda: open_in_system_explorer(self.plugin.addons_dir)
-            )
-            menu.exec_(self.tree.viewport().mapToGlobal(pos))
-            return
-
-        if item.parent() is None:
-            folder = item.data(0, Qt.UserRole) or ""
-            folder_abs = os.path.join(self.plugin.addons_dir, folder) if folder else self.plugin.addons_dir
-            menu.addAction(tr("📥 导入外部 .py 模块至此分类...", "📥 Import .py into Category...")).triggered.connect(
-                lambda: self._import_external_py(folder)
-            )
-            menu.addAction(tr("📁 新建分类文件夹...", "📁 New Category Folder...")).triggered.connect(self._create_category_folder)
-            if folder:
-                menu.addSeparator()
-                menu.addAction(tr("✏️ 重命名分类文件夹...", "✏️ Rename Category Folder...")).triggered.connect(
-                    lambda: (self.plugin.prompt_rename_category_folder(folder), self._populate_tree())
-                )
-                menu.addAction(tr("🗑️ 删除分类文件夹 (保留模块文件)...", "🗑️ Delete Category (Keep Module Files)...")).triggered.connect(
-                    lambda: (self.plugin.prompt_delete_category_folder(folder), self._populate_tree())
-                )
-            menu.addSeparator()
-            menu.addAction(tr("📂 在文件管理器中打开", "📂 Open in System Explorer")).triggered.connect(
-                lambda: open_in_system_explorer(folder_abs)
-            )
-            menu.exec_(self.tree.viewport().mapToGlobal(pos))
-            return
-
-        rel_id = item.data(0, Qt.UserRole)
-        if not rel_id:
-            return
-        self.tree.setCurrentItem(item)
-
-        if rel_id in self.plugin.broken_modules:
-            menu.addAction(tr("🔍 查看异常报错详情...", "🔍 View Error Traceback...")).triggered.connect(
-                lambda: self._show_error_detail(rel_id)
-            )
-            menu.addSeparator()
-
-        is_pinned = rel_id in self.plugin.config.get("pinned_modules", [])
-        menu.addAction(
-            tr("📌 取消全局常驻" if is_pinned else "📌 设为全局常驻", "📌 Unpin from Global" if is_pinned else "📌 Pin Globally")
-        ).triggered.connect(self._toggle_pin_selected)
-
-        move_menu = menu.addMenu(tr("📁 移动至其他分类", "📁 Move to Category"))
-        for folder in [""] + self.plugin.get_all_subfolders(include_empty=True):
-            act = move_menu.addAction(format_folder_display(folder, self.plugin.config))
-            act.triggered.connect(lambda checked=False, f=folder: self.handle_tree_module_drop(rel_id, f))
-
-        menu.addSeparator()
-        menu.addAction(tr("⬆️ 上移", "⬆️ Move Up")).triggered.connect(lambda: self._move_selected(-1))
-        menu.addAction(tr("⬇️ 下移", "⬇️ Move Down")).triggered.connect(lambda: self._move_selected(1))
-        menu.addSeparator()
-        abs_file = os.path.join(self.plugin.addons_dir, rel_id)
-        menu.addAction(tr("📂 在文件管理器中定位文件", "📂 Reveal in System Explorer")).triggered.connect(
-            lambda: open_in_system_explorer(abs_file, select_file=True)
-        )
-        if not rel_id.endswith(STUDIO_FILE):
-            menu.addSeparator()
-            menu.addAction(tr("🗑️ 从磁盘删除该模块 (.py)...", "🗑️ Delete Module (.py) from Disk...")).triggered.connect(
-                lambda: self._delete_module_from_disk(rel_id)
-            )
-        menu.exec_(self.tree.viewport().mapToGlobal(pos))
-
-    def _import_external_py(self, target_folder):
-        files, _ = QFileDialog.getOpenFileNames(
-            self, tr("选择要导入的 .py 模块文件", "Select .py Module Files to Import"), "", "Python Addon Files (*.py)"
-        )
-        if files:
-            nav_id = f"cat:{target_folder}" if target_folder else "cat:__root__"
-            self.plugin.handle_external_py_dropped(files, nav_id)
-            self._populate_tree()
-
-    def _delete_module_from_disk(self, rel_id):
-        if self.plugin.prompt_delete_module_file(rel_id, parent=self):
-            self._populate_tree()
-
-    def _set_all_checked(self, checked):
-        state = Qt.Checked if checked else Qt.Unchecked
-        root = self.tree.invisibleRootItem()
-        self.tree.blockSignals(True)
-        for i in range(root.childCount()):
-            cat_node = root.child(i)
-            for j in range(cat_node.childCount()):
-                cat_node.child(j).setCheckState(0, state)
-        self.tree.blockSignals(False)
-
-    def _require_module_item(self):
-        item = self.tree.currentItem()
-        if not item or not item.parent():
-            QMessageBox.information(
-                self, tr("提示", "Information"), tr("请先在列表中选择一个具体的模块项。", "Please select a module item first.")
-            )
-            return None
-        return item
-
-    def _toggle_pin_selected(self):
-        item = self._require_module_item()
-        if not item:
-            return
-        rel_id = item.data(0, Qt.UserRole)
-        pinned = self.plugin.config.setdefault("pinned_modules", [])
-        if rel_id in pinned:
-            pinned.remove(rel_id)
-            if rel_id not in self.plugin.broken_modules:
-                item.setText(1, tr("常规", "Normal"))
-        else:
-            pinned.append(rel_id)
-            if rel_id not in self.plugin.broken_modules:
-                item.setText(1, tr("📌 全局常驻", "📌 Pinned"))
-        self.plugin.save_config()
-        self.plugin._reload_all()
-
-    def _move_selected(self, direction):
-        item = self.tree.currentItem()
-        if not item or not item.parent():
-            return
-        parent = item.parent()
-        idx = parent.indexOfChild(item)
-        new_idx = idx + direction
-        if 0 <= new_idx < parent.childCount():
-            self.tree.blockSignals(True)
-            taken = parent.takeChild(idx)
-            parent.insertChild(new_idx, taken)
-            self.tree.setCurrentItem(taken)
-            self._refresh_order_column()
-            self.tree.blockSignals(False)
-
-    def _create_category_folder(self):
-        if self.plugin.prompt_create_category_folder(parent=self):
-            self._populate_tree()
-
-    def _move_to_subfolder(self):
-        item = self._require_module_item()
-        if item and self.plugin.prompt_move_module_to_folder(item.data(0, Qt.UserRole), parent=self):
-            self._populate_tree()
-
-    def _save_and_apply(self):
-        self._sync_tree_state_to_config()
-        self.plugin._reload_all()
-        self.accept()
-
-def _portable_key(text):
-    """Normalise a key sequence string so two spellings compare equal."""
-    sequence = QKeySequence.fromString(str(text or ""), QKeySequence.PortableText)
-    return sequence.toString(QKeySequence.PortableText)
-
-
-def collect_qgis_shortcuts(main_window, exclude_actions=None):
-    """Return ``{portable_key: label}`` for QGIS actions and configured shortcuts.
-
-    ``exclude_actions`` lets the caller skip the plugin's own actions (and any
-    actions owned by addon widgets) so they are not reported as QGIS conflicts.
-    """
-    excluded = {id(action) for action in (exclude_actions or ()) if action is not None}
-    mapping = {}
-    try:
-        for action in main_window.findChildren(QAction):
-            if id(action) in excluded:
-                continue
-            sequences = action.shortcuts() or [action.shortcut()]
-            for sequence in sequences:
-                if sequence.isEmpty():
-                    continue
-                key = sequence.toString(QKeySequence.PortableText)
-                if not key or key in mapping:
-                    continue
-                label = action.text().replace("&&", "&").replace("&", "").strip()
-                mapping[key] = label or action.objectName() or "QGIS"
-    except Exception as exc:
-        log_ignored("main.py:collect_qgis_shortcuts", exc)
-    try:
-        settings = QgsSettings()
-        for key in settings.allKeys():
-            if not key.startswith("shortcuts/"):
-                continue
-            raw = settings.value(key, "")
-            if not raw:
-                continue
-            portable = _portable_key(raw)
-            if portable and portable not in mapping:
-                mapping[portable] = key.split("/", 1)[-1].replace("_", " ")
-    except Exception as exc:
-        log_ignored("main.py:qgis_shortcut_settings", exc)
-    return mapping
-
-
-def _shortcut_context_label(context):
-    if context == Qt.ApplicationShortcut:
-        return tr("全局", "Global")
-    if context == Qt.WindowShortcut:
-        return tr("窗口", "Window")
-    if context == Qt.WidgetShortcut:
-        return tr("控件", "Widget")
-    return tr("子控件", "Widget+Children")
-
-
-class ShortcutSettingsDialog(QDialog):
-    """List, rebind and conflict-check every shortcut registered by modules."""
-
-    def __init__(self, plugin):
-        super().__init__(plugin.dock_widget)
-        self.plugin = plugin
-        self.setWindowTitle(tr("⌨️ 快捷键设置", "⌨️ Shortcut Settings"))
-        self.resize(900, 620)
-        self._rows = []
-        self._qgis_shortcuts = {}
-        self._reset_all = False
-        self._build_ui()
-        self._reload_rows()
-
-    # ------------------------------------------------------------------
-    # UI
-    # ------------------------------------------------------------------
-    def _build_ui(self):
-        layout = QVBoxLayout(self)
-        layout.setSpacing(8)
-
-        tip = QLabel(
-            tr(
-                "<b>快捷键设置</b><br>"
-                "• 下表列出当前已加载模块注册的快捷键；点击“快捷键”列后直接按新的组合键即可修改。<br>"
-                "• <b style='color:#C62828'>红色</b>表示与 QGIS 自带功能冲突，<b style='color:#F57C00'>橙色</b>表示与其它快捷键重复。<br>"
-                "• 点击快捷键右侧的 <b>✕</b> 可清空并禁用该快捷键；点击“保存并重载”立即生效，配置写入 workspace_config.json。",
-                "<b>Shortcut Settings</b><br>"
-                "• Lists shortcuts registered by currently loaded modules. Click the Shortcut cell and press a new combination.<br>"
-                "• <b style='color:#C62828'>Red</b> = conflicts with a QGIS action, <b style='color:#F57C00'>orange</b> = duplicate shortcut.<br>"
-                "• Click the <b>✕</b> button beside a shortcut to clear and disable it. “Save & Reload” applies changes and stores them in workspace_config.json.",
-            )
-        )
-        tip.setWordWrap(True)
-        tip.setStyleSheet("background:#F3E5F5; color:#4A148C; padding:8px; border:1px solid #CE93D8; border-radius:4px;")
-        layout.addWidget(tip)
-
-        self.table = QTableWidget(0, 5)
-        self.table.setHorizontalHeaderLabels(
-            [
-                tr("模块", "Module"),
-                tr("功能", "Action"),
-                tr("快捷键", "Shortcut"),
-                tr("作用域", "Scope"),
-                tr("状态", "Status"),
-            ]
-        )
-        header = self.table.horizontalHeader()
-        header.setSectionResizeMode(0, QHeaderView.ResizeToContents)
-        header.setSectionResizeMode(1, QHeaderView.Stretch)
-        header.setSectionResizeMode(2, QHeaderView.ResizeToContents)
-        header.setSectionResizeMode(3, QHeaderView.ResizeToContents)
-        header.setSectionResizeMode(4, QHeaderView.Stretch)
-        self.table.verticalHeader().setVisible(False)
-        self.table.setSelectionBehavior(QAbstractItemView.SelectRows)
-        self.table.setEditTriggers(QAbstractItemView.NoEditTriggers)
-        layout.addWidget(self.table, 1)
-
-        bar = QHBoxLayout()
-        btn_refresh = QPushButton(tr("🔄 重新扫描", "🔄 Refresh"))
-        btn_refresh.clicked.connect(self._reload_rows)
-        btn_defaults = QPushButton(tr("↺ 恢复默认", "↺ Restore Defaults"))
-        btn_defaults.setToolTip(tr(
-            "清除所有已保存的自定义快捷键（包括当前未加载的模块）",
-            "Clear all saved shortcut overrides, including modules that are not currently loaded",
-        ))
-        btn_defaults.clicked.connect(self._confirm_restore_defaults)
-        bar.addWidget(btn_refresh)
-        bar.addWidget(btn_defaults)
-        bar.addStretch()
-        btn_save = QPushButton(tr("💾 保存并重载", "💾 Save & Reload"))
-        btn_save.setStyleSheet(
-            "QPushButton { background-color:#6A1B9A; color:white; font-weight:bold; padding:6px 16px; border-radius:4px; }"
-        )
-        btn_save.clicked.connect(self._save_and_apply)
-        btn_cancel = QPushButton(tr("取消", "Cancel"))
-        btn_cancel.clicked.connect(self.reject)
-        bar.addWidget(btn_save)
-        bar.addWidget(btn_cancel)
-        layout.addLayout(bar)
-
-    # ------------------------------------------------------------------
-    # Data
-    # ------------------------------------------------------------------
-    def _reload_rows(self):
-        self._reset_all = False
-        raw_rows, owned_actions = self._collect_unregistered_shortcuts()
-        self._qgis_shortcuts = collect_qgis_shortcuts(
-            self.plugin.iface.mainWindow(), exclude_actions=owned_actions
-        )
-        self._rows = []
-
-        for addon, rel_id in zip(self.plugin.loaded_addons, self.plugin.loaded_rel_ids):
-            title = getattr(addon, "title", rel_id)
-            specs = addon.get_shortcut_specs() if hasattr(addon, "get_shortcut_specs") else []
-            for spec in specs:
-                self._rows.append(
-                    {
-                        "kind": "module",
-                        "title": title,
-                        "rel_id": rel_id,
-                        "action_id": spec["action_id"],
-                        "label": spec["label"],
-                        "key": spec["key"],
-                        "default": spec["default"],
-                        "context": spec["context"],
-                        "readonly": False,
-                    }
-                )
-            for info in getattr(addon, "shortcut_info", []) or []:
-                self._rows.append(
-                    {
-                        "kind": "info",
-                        "title": title,
-                        "rel_id": rel_id,
-                        "action_id": info.get("id", ""),
-                        "label": info.get("label", ""),
-                        "key": info.get("key", ""),
-                        "default": info.get("key", ""),
-                        "context": Qt.ApplicationShortcut,
-                        "readonly": True,
-                    }
-                )
-
-        self._rows.append(
-            {
-                "kind": "plugin",
-                "title": "Pro Toolbox",
-                "rel_id": PLUGIN_SHORTCUT_ID,
-                "action_id": "toggle",
-                "label": tr("打开 / 隐藏工具箱", "Toggle the toolbox"),
-                "key": self.plugin.plugin_shortcut_text(),
-                "default": DEFAULT_PLUGIN_SHORTCUT,
-                "context": Qt.ApplicationShortcut,
-                "readonly": False,
-            }
-        )
-
-        self._rows.extend(raw_rows)
-        self._populate_table()
-        self._validate()
-
-    def _collect_unregistered_shortcuts(self):
-        """Surface raw QShortcut/QAction objects that modules created directly.
-
-        Registered shortcuts are skipped.  The returned action list is also
-        passed to :func:`collect_qgis_shortcuts` so module-owned actions are not
-        mistaken for QGIS shortcuts.
-        """
-        registered = set()
-        for addon in self.plugin.loaded_addons:
-            for entry in getattr(addon, "_shortcuts", {}).values():
-                shortcut = entry.get("shortcut")
-                if shortcut is not None:
-                    registered.add(id(shortcut))
-
-        found = []
-        owned_actions = []
-        seen_shortcuts = set()
-        seen_actions = set()
-
-        def scan_widget(widget, title):
-            if widget is None:
-                return
-            try:
-                shortcuts = widget.findChildren(QShortcut)
-            except Exception:
-                shortcuts = []
-            for shortcut in shortcuts:
-                if id(shortcut) in seen_shortcuts:
-                    continue
-                seen_shortcuts.add(id(shortcut))
-                if id(shortcut) in registered:
-                    continue
-                try:
-                    key = shortcut.key().toString(QKeySequence.PortableText)
-                    context = int(shortcut.context())
-                except RuntimeError:
-                    continue
-                if not key:
-                    continue
-                found.append(
-                    {
-                        "kind": "raw_shortcut",
-                        "title": title,
-                        "rel_id": "",
-                        "action_id": "",
-                        "label": tr("未注册快捷键（模块直接创建）", "Unregistered shortcut (created directly)"),
-                        "key": key,
-                        "default": key,
-                        "context": context,
-                        "readonly": True,
-                        "shortcut": shortcut,
-                    }
-                )
-
-            try:
-                actions = widget.findChildren(QAction)
-            except Exception:
-                actions = []
-            for action in actions:
-                if id(action) in seen_actions:
-                    continue
-                seen_actions.add(id(action))
-                owned_actions.append(action)
-                try:
-                    context = int(action.shortcutContext())
-                    sequences = action.shortcuts() or [action.shortcut()]
-                except RuntimeError:
-                    continue
-                for sequence in sequences:
-                    if sequence.isEmpty():
-                        continue
-                    key = sequence.toString(QKeySequence.PortableText)
-                    if not key:
-                        continue
-                    found.append(
-                        {
-                            "kind": "raw_action",
-                            "title": title,
-                            "rel_id": "",
-                            "action_id": "",
-                            "label": tr("未注册快捷键（模块直接创建）", "Unregistered shortcut (created directly)"),
-                            "key": key,
-                            "default": key,
-                            "context": context,
-                            "readonly": True,
-                            "action": action,
-                        }
-                    )
-
-        tabs = getattr(self.plugin, "tabs", None)
-        if tabs is not None:
-            for index in range(tabs.count()):
-                scan_widget(tabs.widget(index), tabs.tabText(index))
-
-        # Window-context shortcuts are often parented to the dock instead of a
-        # tab widget.  Scan the dock after the tabs so the tab title wins.
-        scan_widget(
-            getattr(self.plugin, "dock_widget", None),
-            tr("工具箱（未注册）", "Toolbox (unregistered)"),
-        )
-
-        own_action = getattr(self.plugin, "action", None)
-        if own_action is not None and id(own_action) not in seen_actions:
-            owned_actions.append(own_action)
-        return found, owned_actions
-
-    def _populate_table(self):
-        self.table.setRowCount(0)
-        for row in self._rows:
-            index = self.table.rowCount()
-            self.table.insertRow(index)
-            self.table.setItem(index, 0, QTableWidgetItem(row["title"]))
-            self.table.setItem(index, 1, QTableWidgetItem(row["label"]))
-            cell = QWidget()
-            cell_layout = QHBoxLayout(cell)
-            cell_layout.setContentsMargins(2, 0, 2, 0)
-            cell_layout.setSpacing(2)
-            editor = QKeySequenceEdit()
-            editor.setKeySequence(QKeySequence.fromString(row["key"], QKeySequence.PortableText))
-            clear_btn = QToolButton()
-            clear_btn.setText("✕")
-            clear_btn.setAutoRaise(True)
-            clear_btn.setFixedSize(22, 22)
-            clear_btn.setToolTip(tr("清空（禁用）此快捷键", "Clear (disable) this shortcut"))
-            clear_btn.clicked.connect(lambda _=False, ed=editor: ed.clear())
-            if row["readonly"]:
-                editor.setEnabled(False)
-                clear_btn.setEnabled(False)
-                clear_btn.setVisible(False)
-            default_key = row.get("default") or ""
-            if default_key:
-                editor.setToolTip(tr(f"默认：{default_key}", f"Default: {default_key}"))
-            editor.keySequenceChanged.connect(lambda *_: self._validate())
-            cell_layout.addWidget(editor, 1)
-            cell_layout.addWidget(clear_btn)
-            self.table.setCellWidget(index, 2, cell)
-            self.table.setItem(index, 3, QTableWidgetItem(_shortcut_context_label(row["context"])))
-            status = QLabel()
-            self.table.setCellWidget(index, 4, status)
-            row["editor"] = editor
-            row["clear_button"] = clear_btn
-            row["status_widget"] = status
-
-    # ------------------------------------------------------------------
-    # Validation / actions
-    # ------------------------------------------------------------------
-    def _validate(self):
-        owners = {}
-        for row in self._rows:
-            key = row["editor"].keySequence().toString(QKeySequence.PortableText)
-            row["current"] = key
-            if key:
-                owners.setdefault(key, []).append(row)
-
-        for row in self._rows:
-            key = row.get("current", "")
-            status = row["status_widget"]
-            editor = row["editor"]
-            readonly = row["readonly"]
-            others = [owner for owner in owners.get(key, []) if owner is not row] if key else []
-            if not key:
-                if readonly:
-                    text, color = tr("只读（未设置）", "Read-only (not set)"), "#6B7280"
-                else:
-                    text, color = tr("未设置（已禁用）", "Not set (disabled)"), "#6B7280"
-                editor.setStyleSheet("")
-            else:
-                qgis_label = self._qgis_shortcuts.get(key)
-                if qgis_label:
-                    text = tr(f"与 QGIS 冲突：{qgis_label}", f"Conflicts with QGIS: {qgis_label}")
-                    color = "#C62828"
-                    editor.setStyleSheet("QKeySequenceEdit { border:1px solid #C62828; }")
-                elif others:
-                    same_module = (
-                        bool(row.get("rel_id"))
-                        and all(owner.get("rel_id") == row.get("rel_id") for owner in others)
-                    )
-                    if same_module:
-                        text = tr("本模块内重复", "Duplicate in this module")
-                    else:
-                        text = tr("与其他快捷键重复", "Duplicate shortcut")
-                    color = "#F57C00"
-                    editor.setStyleSheet("QKeySequenceEdit { border:1px solid #F57C00; }")
-                else:
-                    text, color = tr("✓ 正常", "✓ OK"), "#2E7D32"
-                    editor.setStyleSheet("")
-                if readonly:
-                    text = tr(f"只读 · {text}", f"Read-only · {text}")
-                    if color == "#2E7D32":
-                        color = "#6B7280"
-            status.setText(text)
-            status.setStyleSheet(f"color:{color}; font-weight:bold;")
-            status.setToolTip(text)
-
-    def _confirm_restore_defaults(self):
-        reply = QMessageBox.question(
-            self,
-            tr("确认恢复默认", "Restore Defaults"),
-            tr(
-                "确定要将所有快捷键恢复为默认值吗？\n"
-                "这会清除所有已保存的自定义快捷键（包括当前未加载的模块），"
-                "点击“保存并重载”后生效。",
-                "Restore every shortcut to its default?\n"
-                "This clears all saved overrides (including modules not currently loaded). "
-                "Click \"Save & Reload\" to apply.",
-            ),
-            QMessageBox.Yes | QMessageBox.No,
-            QMessageBox.No,
-        )
-        if reply == QMessageBox.Yes:
-            self._restore_defaults()
-
-    def _restore_defaults(self):
-        for row in self._rows:
-            if row["readonly"]:
-                continue
-            row["editor"].setKeySequence(QKeySequence.fromString(row["default"], QKeySequence.PortableText))
-        # Saving after this clears overrides for modules that are not loaded
-        # right now as well; a global "restore defaults" should not leave
-        # hidden custom bindings behind.
-        self._reset_all = True
-        self._validate()
-
-    def _save_and_apply(self):
-        overrides = self.plugin.config.get("shortcut_overrides", {})
-        if self._reset_all:
-            new_overrides = {}
-        else:
-            new_overrides = {key: dict(value) for key, value in overrides.items() if isinstance(value, dict)}
-
-        for row in self._rows:
-            if row["readonly"]:
-                continue
-            key = row["editor"].keySequence().toString(QKeySequence.PortableText)
-            if row["kind"] == "plugin":
-                entry = new_overrides.setdefault(PLUGIN_SHORTCUT_ID, {})
-                if key == DEFAULT_PLUGIN_SHORTCUT:
-                    entry.pop("toggle", None)
-                else:
-                    entry["toggle"] = key
-                continue
-
-            rel_id = row["rel_id"]
-            entry = new_overrides.setdefault(rel_id, {})
-            if key == _portable_key(row["default"]):
-                entry.pop(row["action_id"], None)
-            else:
-                entry[row["action_id"]] = key
-            if not entry:
-                new_overrides.pop(rel_id, None)
-
-        if not new_overrides.get(PLUGIN_SHORTCUT_ID):
-            new_overrides.pop(PLUGIN_SHORTCUT_ID, None)
-
-        self.plugin.config["shortcut_overrides"] = new_overrides
-        self.plugin.save_config()
-        self.plugin._apply_plugin_shortcut()
-        self.plugin._reload_all()
-        self.accept()
-
-
 class ProToolboxPlugin:
     """Pro Toolbox 主插件类。"""
 
@@ -1362,7 +134,6 @@ class ProToolboxPlugin:
         self.loaded_addons = []
         self.loaded_rel_ids = []
         self.broken_modules = {}
-        self.search_keyword = ""
         self.tabs = None
         self.custom_tab_bar = None
         self.sidebar_frame = None
@@ -1370,16 +141,32 @@ class ProToolboxPlugin:
         self.sb_title = None
         self.lbl_status = None
         self.lbl_nav = None
-        self.search_input = None
         self.btn_reload = None
         self.btn_manage = None
         self.btn_shortcuts = None
+        self.btn_search = None
         self.btn_sidebar = None
         self.btn_quick_folder = None
         self.ws_combo = None
         self.lang_combo = None
+        self.palette_action = None
+        self._command_palette = None
+        self.context_bar = None
+        self._context_timer = None
+        self._watched_vector_layer = None
+        self._discovered_cache = None
+        self._compact_ui = None
+        self.task_bar = None
+        self.task_center = None
         self._ensure_default_subfolders()
         self.config = self.load_config()
+        try:
+            task_parent = self.iface.mainWindow()
+        except Exception:
+            task_parent = None
+        self.task_center = TaskCenter(task_parent)
+        self.task_center.load_history(self.config.get("task_history", []))
+        self.task_center.historyChanged.connect(self._save_task_history)
 
     def _ensure_default_subfolders(self):
         os.makedirs(self.addons_dir, exist_ok=True)
@@ -1412,10 +199,15 @@ class ProToolboxPlugin:
             "custom_orders": {},
             "folder_aliases": {},
             "shortcut_overrides": {},
+            "show_context_bar": True,
+            "command_palette": {"pinned": [], "recent": [], "counts": {}},
+            "command_aliases": {},
             "last_active_rel_id": "",
             "window_geometry": None,
             "is_floating": True,
             "dock_area": int(Qt.RightDockWidgetArea),
+            "docked_width": 460,
+            "task_history": [],
             "workspaces": {"🌟 全部模块 (All)": {"disabled": []}},
         }
         if os.path.exists(self.config_path):
@@ -1441,6 +233,37 @@ class ProToolboxPlugin:
             cfg["folder_aliases"] = {}
         if not isinstance(cfg.get("shortcut_overrides"), dict):
             cfg["shortcut_overrides"] = {}
+        if not isinstance(cfg.get("show_context_bar"), bool):
+            cfg["show_context_bar"] = True
+        if not isinstance(cfg.get("command_aliases"), dict):
+            cfg["command_aliases"] = {}
+        palette_cfg = cfg.get("command_palette")
+        if not isinstance(palette_cfg, dict):
+            palette_cfg = {}
+        pinned_cmds = palette_cfg.get("pinned")
+        recent_cmds = palette_cfg.get("recent")
+        raw_counts = palette_cfg.get("counts")
+        clean_counts = {}
+        if isinstance(raw_counts, dict):
+            for key, value in raw_counts.items():
+                if not isinstance(key, str) or isinstance(value, bool):
+                    continue
+                try:
+                    clean_counts[key] = max(0, int(value))
+                except (TypeError, ValueError):
+                    continue
+        cfg["command_palette"] = {
+            "pinned": [x for x in pinned_cmds if isinstance(x, str)] if isinstance(pinned_cmds, list) else [],
+            "recent": [x for x in recent_cmds if isinstance(x, str)] if isinstance(recent_cmds, list) else [],
+            "counts": clean_counts,
+        }
+        try:
+            docked_width = int(cfg.get("docked_width", 460))
+        except (TypeError, ValueError):
+            docked_width = 460
+        cfg["docked_width"] = max(260, min(docked_width, 2000))
+        history = cfg.get("task_history")
+        cfg["task_history"] = [item for item in history if isinstance(item, dict)][:30] if isinstance(history, list) else []
 
         self.config = cfg
         self.save_config()
@@ -1459,14 +282,17 @@ class ProToolboxPlugin:
         if not self.dock_widget:
             return
         try:
-            self.config["is_floating"] = bool(self.dock_widget.isFloating())
+            is_floating = bool(self.dock_widget.isFloating())
+            self.config["is_floating"] = is_floating
             area = self.iface.mainWindow().dockWidgetArea(self.dock_widget)
             if area != Qt.NoDockWidgetArea:
                 self.config["dock_area"] = int(area)
             if not self.dock_widget.isMinimized():
                 geom = self.dock_widget.geometry()
-                if geom.width() > 100 and geom.height() > 100:
+                if is_floating and geom.width() > 100 and geom.height() > 100:
                     self.config["window_geometry"] = [geom.x(), geom.y(), geom.width(), geom.height()]
+                elif not is_floating and geom.width() >= 200:
+                    self.config["docked_width"] = int(geom.width())
             if self.tabs is not None and 0 <= self.tabs.currentIndex() < len(self.loaded_rel_ids):
                 self.config["last_active_rel_id"] = self.loaded_rel_ids[self.tabs.currentIndex()]
             self.save_config()
@@ -1501,13 +327,67 @@ class ProToolboxPlugin:
                 shortcuts[new_rel_id] = val
         if self.config.get("last_active_rel_id") == old_rel_id:
             self.config["last_active_rel_id"] = new_rel_id or ""
+        self._remap_palette_config_ids(old_rel_id, new_rel_id)
+
+    def _remap_palette_command_id(self, command_id, old_prefix, new_prefix):
+        if not isinstance(command_id, str):
+            return command_id
+        for prefix in ("mod:", "act:", "btn:"):
+            head = prefix + old_prefix
+            is_folder_prefix = old_prefix.endswith(("/", "\\"))
+            if (is_folder_prefix and command_id.startswith(head)) or (
+                not is_folder_prefix and (command_id == head or command_id.startswith(head + ":"))
+            ):
+                if not new_prefix:
+                    return None
+                return prefix + new_prefix + command_id[len(head):]
+        return command_id
+
+    def _remap_palette_config_ids(self, old_prefix, new_prefix):
+        """Keep command palette pins/history/aliases valid after move/rename/delete."""
+        if not old_prefix:
+            return
+        palette_cfg = self.config.get("command_palette")
+        if isinstance(palette_cfg, dict):
+            for key in ("pinned", "recent"):
+                values = palette_cfg.get(key)
+                if not isinstance(values, list):
+                    continue
+                remapped = []
+                for value in values:
+                    new_value = self._remap_palette_command_id(value, old_prefix, new_prefix)
+                    if new_value and new_value not in remapped:
+                        remapped.append(new_value)
+                palette_cfg[key] = remapped
+            counts = palette_cfg.get("counts")
+            if isinstance(counts, dict):
+                new_counts = {}
+                for key, value in counts.items():
+                    new_key = self._remap_palette_command_id(key, old_prefix, new_prefix)
+                    if new_key:
+                        new_counts[new_key] = value
+                palette_cfg["counts"] = new_counts
+        aliases = self.config.get("command_aliases")
+        if isinstance(aliases, dict):
+            new_aliases = {}
+            for key, value in aliases.items():
+                if isinstance(key, str) and key.startswith(old_prefix):
+                    new_key = (new_prefix + key[len(old_prefix):]) if new_prefix else None
+                else:
+                    new_key = key
+                if new_key:
+                    new_aliases[new_key] = value
+            self.config["command_aliases"] = new_aliases
 
     def _reload_all(self, discovered=None):
         """单次扫描并同步刷新导航栏与模块标签页，避免重复执行模块文件。"""
         discovered = discovered if discovered is not None else self.discover_all_addon_classes()
+        self._discovered_cache = discovered
         self._apply_plugin_shortcut()
+        self._apply_palette_shortcut()
         self.refresh_navigation_ui(discovered=discovered)
         self.load_all_addons(discovered=discovered)
+        self._apply_context_bar_visibility()
 
     def plugin_shortcut_text(self):
         """Return the user-configured shortcut for the plugin toggle action."""
@@ -1526,6 +406,37 @@ class ProToolboxPlugin:
             tr(f"打开/隐藏 Pro Toolbox 工具箱 (快捷键: {text})", f"Toggle Pro Toolbox (Shortcut: {text})")
         )
 
+    def palette_shortcut_text(self):
+        """Return the user-configured shortcut for the command palette action."""
+        overrides = self.config.get("shortcut_overrides", {}).get(PLUGIN_PALETTE_ID, {})
+        if not isinstance(overrides, dict):
+            overrides = {}
+        return str(overrides.get("open", DEFAULT_PALETTE_SHORTCUT))
+
+    def _apply_palette_shortcut(self):
+        """Refresh the command palette QAction, top search button and shortcut hints."""
+        text = self.palette_shortcut_text()
+        sequence = QKeySequence.fromString(text, QKeySequence.PortableText) if text else QKeySequence()
+        if self.palette_action:
+            self.palette_action.setShortcut(sequence)
+            label = tr(f"🔎 命令面板 ({text})", f"🔎 Command Palette ({text})") if text else tr("🔎 命令面板", "🔎 Command Palette")
+            self.palette_action.setText(label)
+            self.palette_action.setToolTip(
+                tr(f"打开全局命令面板 (快捷键: {text})", f"Open Command Palette (Shortcut: {text})")
+            )
+        if self.btn_search is not None:
+            shortcut_hint = text or tr("未设置", "Not set")
+            search_label = (
+                tr("🔎 搜索", "🔎 Search")
+                if self._compact_ui
+                else tr("🔎 搜索模块 / 命令...", "🔎 Search modules / commands...")
+            )
+            self.btn_search.setText(search_label)
+            self.btn_search.setToolTip(tr(
+                f"搜索模块、动作和设置\n点击打开命令面板\n快捷键：{shortcut_hint}（可在快捷键设置中修改）",
+                f"Search modules, actions and settings\nClick to open the command palette\nShortcut: {shortcut_hint} (change it in Shortcut Settings)",
+            ))
+
     def initGui(self):
         shortcut_text = self.plugin_shortcut_text()
         self.action = QAction(
@@ -1537,18 +448,62 @@ class ProToolboxPlugin:
         self.action.triggered.connect(self.toggle_window)
         self.iface.addPluginToMenu("Pro Toolbox", self.action)
         self.iface.addToolBarIcon(self.action)
+        self.palette_action = QAction(tr("🔎 命令面板", "🔎 Command Palette"), self.iface.mainWindow())
+        self.palette_action.setShortcutContext(Qt.ApplicationShortcut)
+        self.palette_action.triggered.connect(self.open_command_palette)
+        self.iface.addPluginToMenu("Pro Toolbox", self.palette_action)
+        self._apply_palette_shortcut()
 
     def unload(self):
         self.save_window_state()
+        if self._command_palette is not None:
+            try:
+                self._command_palette.close()
+            except RuntimeError:
+                pass
+            self._command_palette = None
+        self._disconnect_layer_signals()
+        if self._context_timer is not None:
+            self._context_timer.stop()
+            self._context_timer = None
+        if self.task_bar is not None:
+            self.task_bar.shutdown()
+            self.task_bar = None
+        if self.task_center is not None:
+            self._save_task_history()
+            self.task_center.request_cancel_all()
         self.unload_all_addons()
+        self._discovered_cache = None
+        self.context_bar = None
         if self.action:
             self.iface.removePluginMenu("Pro Toolbox", self.action)
             self.iface.removeToolBarIcon(self.action)
             self.action = None
+        if self.palette_action:
+            self.iface.removePluginMenu("Pro Toolbox", self.palette_action)
+            try:
+                self.palette_action.setShortcut(QKeySequence())
+                self.palette_action.triggered.disconnect(self.open_command_palette)
+            except Exception as exc:
+                log_ignored("main.py:unload:palette_action", exc)
+            self.palette_action.deleteLater()
+            self.palette_action = None
         if self.dock_widget:
             self.iface.removeDockWidget(self.dock_widget)
             self.dock_widget.deleteLater()
             self.dock_widget = None
+        if self.task_center is not None:
+            self.task_center.deleteLater()
+            self.task_center = None
+
+    def _save_task_history(self):
+        if self.task_center is None:
+            return
+        try:
+            self.config["task_history"] = self.task_center.export_history(limit=30)
+            self.save_config()
+        except Exception as exc:
+            log_ignored("main.py:_save_task_history", exc)
 
     def _plugin_icon(self):
         icon_path = os.path.join(self.plugin_dir, "icon.png")
@@ -1571,10 +526,6 @@ class ProToolboxPlugin:
         if 0 <= idx < len(self.loaded_rel_ids):
             self.config["last_active_rel_id"] = self.loaded_rel_ids[idx]
             self.save_config()
-
-    def on_search_text_changed(self, text):
-        self.search_keyword = (text or "").strip().lower()
-        self.load_all_addons()
 
     def on_main_tab_reordered(self, from_idx, to_idx):
         """同步主界面标签页拖拽后的排列顺序并持久化。"""
@@ -1600,27 +551,13 @@ class ProToolboxPlugin:
         self._apply_plugin_shortcut()
         if self.dock_widget:
             self.dock_widget.setWindowTitle(self._dock_title())
-        if self.lbl_status:
-            self.lbl_status.setText(self._status_text())
-        if self.lbl_nav:
-            self.lbl_nav.setText(tr("🧭 当前视图:", "🧭 View:"))
-        if self.search_input:
-            self.search_input.setPlaceholderText(tr("🔍 搜索模块名称/文件名...", "🔍 Search modules..."))
         if self.sb_title:
             self.sb_title.setText(tr("📑 分类书签", "📑 Category Bookmarks"))
-        if self.btn_manage:
-            self.btn_manage.setText(tr("⚙️ 模块与分类管理", "⚙️ Module Manager"))
-        if self.btn_shortcuts:
-            self.btn_shortcuts.setText(tr("⌨️ 快捷键设置", "⌨️ Shortcuts"))
-        if self.btn_sidebar:
-            shown = self.config.get("show_left_sidebar", True)
-            self.btn_sidebar.setText(
-                tr("◀ 收起左侧书签" if shown else "▶ 展开左侧书签", "◀ Hide Bookmarks" if shown else "▶ Show Bookmarks")
-            )
-        if self.btn_reload:
-            self.btn_reload.setText(tr("🔄 重新扫描加载", "🔄 Rescan & Reload"))
         if self.btn_quick_folder:
             self.btn_quick_folder.setText(tr("➕ 新建分类文件夹", "➕ New Folder"))
+        self._update_responsive_ui(force=True)
+        if self.task_bar is not None:
+            self.task_bar.retranslate()
         self.refresh_navigation_ui(discovered=discovered)
 
     def on_language_changed(self, index):
@@ -1651,7 +588,129 @@ class ProToolboxPlugin:
             _apply_windows_taskbar_style(self.dock_widget)
         if was_visible:
             self.dock_widget.show()
+        if not is_floating:
+            self._restore_docked_width()
+        self._update_responsive_ui(force=True)
         self.save_window_state()
+
+    def _restore_docked_width(self):
+        if not self.dock_widget or self.dock_widget.isFloating():
+            return
+        try:
+            width = int(self.config.get("docked_width", 460))
+        except (TypeError, ValueError):
+            width = 460
+        width = max(240, min(width, 2000))
+        try:
+            main_window = self.iface.mainWindow()
+            resize_docks = getattr(main_window, "resizeDocks", None)
+            if callable(resize_docks):
+                resize_docks([self.dock_widget], [width], Qt.Horizontal)
+        except Exception as exc:
+            log_ignored("main.py:_restore_docked_width", exc)
+
+    def on_dock_resized(self):
+        self._update_responsive_ui()
+
+    def _compact_status_text(self):
+        err_cnt = len(self.broken_modules)
+        base = tr(f"{len(self.loaded_addons)} 模块", f"{len(self.loaded_addons)} mods")
+        if err_cnt:
+            base += f" ⚠{err_cnt}"
+        return base
+
+    def _update_sidebar_button_label(self):
+        if self.btn_sidebar is None:
+            return
+        shown = bool(self.config.get("show_left_sidebar", True))
+        if self._compact_ui:
+            label = tr("◀" if shown else "▶", "◀" if shown else "▶")
+        else:
+            label = tr(
+                "◀ 收起左侧书签" if shown else "▶ 展开左侧书签",
+                "◀ Hide Bookmarks" if shown else "▶ Show Bookmarks",
+            )
+        self.btn_sidebar.setText(label)
+        self.btn_sidebar.setToolTip(
+            tr("隐藏/显示左侧分类书签栏", "Show/hide the left category bookmarks")
+        )
+
+    def _update_responsive_ui(self, force=False):
+        if self.dock_widget is None:
+            return
+        try:
+            width = int(self.dock_widget.width())
+            is_floating = bool(self.dock_widget.isFloating())
+        except RuntimeError:
+            return
+        compact = (not is_floating) or width < 640
+        if not force and compact == self._compact_ui:
+            return
+        self._compact_ui = compact
+        self._apply_responsive_labels(compact)
+
+    def _apply_responsive_labels(self, compact):
+        compact = bool(compact)
+        self._compact_ui = compact
+        if self.btn_reload is not None:
+            self.btn_reload.setText(
+                tr("🔄", "🔄") if compact else tr("🔄 重新扫描加载", "🔄 Rescan & Reload")
+            )
+            self.btn_reload.setToolTip(
+                tr("重新扫描并加载 addons/ 目录中的模块", "Rescan and reload modules in addons/")
+            )
+        if self.btn_manage is not None:
+            self.btn_manage.setText(
+                tr("⚙️", "⚙️") if compact else tr("⚙️ 模块与分类管理", "⚙️ Module Manager")
+            )
+            self.btn_manage.setToolTip(
+                tr("模块与分类管理：启用、禁用、排序和配置导入导出", "Module & Category Manager: enable, order, config import/export")
+            )
+        if self.btn_shortcuts is not None:
+            self.btn_shortcuts.setText(
+                tr("⌨️", "⌨️") if compact else tr("⌨️ 快捷键设置", "⌨️ Shortcuts")
+            )
+            self.btn_shortcuts.setToolTip(
+                tr("查看并自定义所有模块的快捷键，检测与 QGIS 的冲突", "View and rebind module shortcuts, detect QGIS conflicts")
+            )
+        if self.lang_combo is not None:
+            self.lang_combo.blockSignals(True)
+            self.lang_combo.setItemText(0, "EN" if compact else "🌐 English")
+            self.lang_combo.setItemText(1, "中文" if compact else "🌐 中文")
+            self.lang_combo.blockSignals(False)
+            if current_language() == LANG_ZH:
+                self.lang_combo.setToolTip(
+                    tr("当前界面语言：中文\n点击切换为英文", "Current UI language: Chinese\nClick to switch to English")
+                )
+            else:
+                self.lang_combo.setToolTip(
+                    tr("当前界面语言：英文\n点击切换为中文", "Current UI language: English\nClick to switch to Chinese")
+                )
+        if self.lbl_status is not None:
+            self.lbl_status.setText(self._compact_status_text() if compact else self._status_text())
+            self.lbl_status.setToolTip(self._status_text())
+            self.lbl_status.setVisible(not compact)
+        if self.lbl_nav is not None:
+            self.lbl_nav.setText(tr("🧭 当前视图:", "🧭 View:"))
+            self.lbl_nav.setVisible(not compact)
+        if self.ws_combo is not None:
+            self.ws_combo.setMinimumWidth(70 if compact else 115)
+            self.ws_combo.setMinimumContentsLength(5 if compact else 10)
+        if self.sidebar_frame is not None:
+            self.sidebar_frame.setFixedWidth(150 if compact else 182)
+        self._update_sidebar_button_label()
+        if self.context_bar is not None:
+            self.context_bar.set_compact(compact)
+        self._apply_palette_shortcut()
+        try:
+            container = self.dock_widget.widget() if self.dock_widget is not None else None
+            if container is not None and container.layout() is not None:
+                container.layout().invalidate()
+                container.layout().activate()
+            if self.dock_widget is not None:
+                self.dock_widget.updateGeometry()
+        except Exception as exc:
+            log_ignored("main.py:_apply_responsive_labels:layout", exc)
 
     def toggle_window(self):
         if not self.dock_widget:
@@ -1675,6 +734,9 @@ class ProToolboxPlugin:
             self.dock_widget.show()
             self.dock_widget.raise_()
             self.dock_widget.activateWindow()
+            if not is_floating:
+                QTimer.singleShot(0, self._restore_docked_width)
+            self._update_responsive_ui(force=True)
             return
 
         if self.dock_widget.isMinimized():
@@ -1690,6 +752,7 @@ class ProToolboxPlugin:
             self.dock_widget.show()
             self.dock_widget.raise_()
             self.dock_widget.activateWindow()
+        self._update_responsive_ui(force=True)
 
     def build_ui(self):
         self.dock_widget = StatefulDockWidget(self, self._dock_title(), self.iface.mainWindow())
@@ -1719,9 +782,12 @@ class ProToolboxPlugin:
         self.btn_shortcuts.clicked.connect(self.open_shortcut_settings)
 
         self.lang_combo = QComboBox()
-        self.lang_combo.addItems(["🌐 English", "🌐 中文界面"])
+        self.lang_combo.addItems(["🌐 English", "🌐 中文"])
         self.lang_combo.setCurrentIndex(1 if current_language() == LANG_ZH else 0)
-        self.lang_combo.setMinimumWidth(98)
+        self.lang_combo.setMinimumWidth(0)
+        self.lang_combo.setSizeAdjustPolicy(QComboBox.AdjustToContents)
+        self.lang_combo.setSizePolicy(QSizePolicy.Minimum, QSizePolicy.Fixed)
+        self.lang_combo.setToolTip(tr("切换界面语言", "Switch interface language"))
         self.lang_combo.activated.connect(self.on_language_changed)
 
         self.lbl_status = QLabel(self._status_text())
@@ -1756,19 +822,29 @@ class ProToolboxPlugin:
         self.ws_combo.setStyleSheet("padding: 3px 6px; font-weight: bold;")
         self.ws_combo.currentIndexChanged.connect(self.on_top_combo_switched)
 
-        # 搜索框保证最小可读宽度，并与下拉框按 3:4 比例协同弹性伸缩
-        self.search_input = QLineEdit()
-        self.search_input.setClearButtonEnabled(True)
-        self.search_input.setPlaceholderText(tr("🔍 搜索模块名称/文件名...", "🔍 Search modules..."))
-        self.search_input.setMinimumWidth(175)
-        self.search_input.setStyleSheet("padding: 3px 6px; border: 1px solid #CBD5E1; border-radius: 4px;")
-        self.search_input.textChanged.connect(self.on_search_text_changed)
+        # 顶部搜索已合并进命令面板；这里只保留一个可点击入口。
+        self.btn_search = QPushButton()
+        self.btn_search.setCursor(Qt.PointingHandCursor)
+        self.btn_search.setMinimumWidth(0)
+        self.btn_search.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
+        self.btn_search.setStyleSheet(
+            "QPushButton { text-align:left; padding:4px 8px; border:1px solid #CBD5E1;"
+            " border-radius:4px; background:#FFFFFF; color:#475569; }"
+            "QPushButton:hover { background:#EFF6FF; border-color:#93C5FD; color:#1D4ED8; }"
+            "QPushButton:pressed { background:#DBEAFE; }"
+        )
+        self.btn_search.clicked.connect(self.open_command_palette)
+        self._apply_palette_shortcut()
 
         row2.addWidget(self.btn_sidebar)
         row2.addWidget(self.lbl_nav)
-        row2.addWidget(self.ws_combo, 3)  # 下拉框占 3 份弹性空间（约搜索框的四分之三）
-        row2.addWidget(self.search_input, 4)  # 搜索框占 4 份弹性空间，更宽敞
+        row2.addWidget(self.ws_combo, 1)
+        row2.addWidget(self.btn_search, 0)
         main_layout.addLayout(row2)
+
+        self.context_bar = ContextBar(main_container)
+        self.context_bar.setVisible(bool(self.config.get("show_context_bar", True)))
+        main_layout.addWidget(self.context_bar)
 
         body = QHBoxLayout()
         body.setContentsMargins(0, 0, 0, 0)
@@ -1807,6 +883,8 @@ class ProToolboxPlugin:
         self.sidebar_frame.setVisible(shown)
 
         self.tabs = QTabWidget()
+        self.tabs.setMinimumWidth(0)
+        self.tabs.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Expanding)
         self.custom_tab_bar = DraggableTabBar(self, self.tabs)
         self.tabs.setTabBar(self.custom_tab_bar)
         self.tabs.setMovable(True)
@@ -1818,10 +896,23 @@ class ProToolboxPlugin:
         body.addWidget(self.tabs, 1)
         main_layout.addLayout(body, 1)
 
+        self.task_bar = TaskBar(self, main_container)
+        main_layout.addWidget(self.task_bar)
+
         self.dock_widget.setWidget(main_container)
         # 兼顾小屏幕显示器：保持紧凑友好的初始宽高
         self.dock_widget.resize(700 if shown else 520, 660)
         self._reload_all()
+        self._context_timer = QTimer(self.dock_widget)
+        self._context_timer.setSingleShot(True)
+        self._context_timer.setInterval(120)
+        self._context_timer.timeout.connect(self.refresh_context_suggestions)
+        self._connect_layer_signals()
+        self.refresh_context_suggestions()
+        self._update_responsive_ui(force=True)
+        if self.task_bar is not None:
+            self.task_bar.refresh()
+            self.task_bar.refresh_autosave()
 
     def move_module_file(self, rel_id, target_folder):
         """移动模块文件至指定分类目录，并同步更新配置中的路径引用。"""
@@ -2075,6 +1166,16 @@ class ProToolboxPlugin:
                 last_rel = self.config.get("last_active_rel_id", "")
                 if last_rel.startswith(prefix):
                     self.config["last_active_rel_id"] = new_prefix + last_rel[len(prefix):]
+                shortcuts = self.config.get("shortcut_overrides", {})
+                if isinstance(shortcuts, dict):
+                    remapped_shortcuts = {}
+                    for key, value in shortcuts.items():
+                        if isinstance(key, str) and key.startswith(prefix):
+                            remapped_shortcuts[new_prefix + key[len(prefix):]] = value
+                        else:
+                            remapped_shortcuts[key] = value
+                    self.config["shortcut_overrides"] = remapped_shortcuts
+                self._remap_palette_config_ids(prefix, new_prefix)
 
             aliases = self.config.setdefault("folder_aliases", {})
             aliases.pop(old_folder, None)
@@ -2386,10 +1487,460 @@ class ProToolboxPlugin:
         self.save_config()
         if self.sidebar_frame is not None:
             self.sidebar_frame.setVisible(new_val)
-        if self.btn_sidebar is not None:
-            self.btn_sidebar.setText(
-                tr("◀ 收起左侧书签" if new_val else "▶ 展开左侧书签", "◀ Hide Bookmarks" if new_val else "▶ Show Bookmarks")
+        self._update_sidebar_button_label()
+
+    # ------------------------------------------------------------------
+    # Global command palette / module activation
+    # ------------------------------------------------------------------
+    def _ensure_dock_visible(self):
+        if self.dock_widget is None or not self.dock_widget.isVisible() or self.dock_widget.isMinimized():
+            self.toggle_window()
+
+    def activate_module_by_rel_id(self, rel_id, target_layer=None):
+        """Show the dock, switch to a module, and optionally hand over a layer."""
+        if not rel_id:
+            return None
+        self._ensure_dock_visible()
+        if self.tabs is None:
+            return None
+        disabled = set(self.config.get("disabled_modules", []))
+        if rel_id in disabled:
+            self.iface.messageBar().pushMessage(
+                tr("模块已禁用", "Module Disabled"),
+                tr(f"{rel_id} 在模块管理器中处于禁用状态。", f"{rel_id} is disabled in Module Manager."),
+                level=Qgis.Warning,
+                duration=3,
             )
+            return None
+        if rel_id not in self.loaded_rel_ids:
+            self._activate_nav("all", sync_sidebar=True, sync_combo=True)
+        if rel_id not in self.loaded_rel_ids:
+            return None
+        idx = self.loaded_rel_ids.index(rel_id)
+        self.tabs.setCurrentIndex(idx)
+        addon = self.loaded_addons[idx]
+        if target_layer is not None:
+            setter = getattr(addon, "set_target_layer", None)
+            if callable(setter):
+                try:
+                    setter(target_layer)
+                except Exception as exc:
+                    log_ignored(f"main.py:set_target_layer:{rel_id}", exc)
+        return addon
+
+    def open_command_palette(self, *_args):
+        existing = self._command_palette
+        if existing is not None:
+            try:
+                if existing.isVisible():
+                    existing.close()
+                    return
+                existing.deleteLater()
+            except RuntimeError:
+                pass
+            self._command_palette = None
+        anchor = self.dock_widget if (self.dock_widget is not None and self.dock_widget.isVisible()) else self.iface.mainWindow()
+        dialog = CommandPaletteDialog(self, anchor)
+        self._command_palette = dialog
+        dialog.finished.connect(lambda _result=0, d=dialog: self._on_command_palette_finished(d))
+        try:
+            if self.dock_widget is not None and self.dock_widget.isVisible():
+                origin = self.dock_widget.mapToGlobal(QPoint(0, 0))
+                area_w, area_h = self.dock_widget.width(), self.dock_widget.height()
+            else:
+                origin = anchor.mapToGlobal(QPoint(0, 0))
+                area_w, area_h = anchor.width(), anchor.height()
+            x = origin.x() + max(0, (area_w - dialog.width()) // 2)
+            y = origin.y() + max(40, (area_h - dialog.height()) // 2)
+            dialog.move(x, y)
+        except Exception as exc:
+            log_ignored("main.py:open_command_palette:position", exc)
+        dialog.show()
+        dialog.raise_()
+        dialog.activateWindow()
+
+    def _on_command_palette_finished(self, dialog):
+        if self._command_palette is dialog:
+            self._command_palette = None
+        dialog.deleteLater()
+
+    def _palette_config(self):
+        palette_cfg = self.config.get("command_palette")
+        if not isinstance(palette_cfg, dict):
+            palette_cfg = {}
+        pinned = palette_cfg.get("pinned")
+        recent = palette_cfg.get("recent")
+        counts = palette_cfg.get("counts")
+        palette_cfg = {
+            "pinned": [x for x in pinned if isinstance(x, str)] if isinstance(pinned, list) else [],
+            "recent": [x for x in recent if isinstance(x, str)] if isinstance(recent, list) else [],
+            "counts": dict(counts) if isinstance(counts, dict) else {},
+        }
+        self.config["command_palette"] = palette_cfg
+        return palette_cfg
+
+    def record_command_usage(self, cmd_id):
+        if not cmd_id:
+            return
+        palette_cfg = self._palette_config()
+        recent = [x for x in palette_cfg["recent"] if x != cmd_id]
+        recent.insert(0, cmd_id)
+        palette_cfg["recent"] = recent[:20]
+        try:
+            count = int(palette_cfg["counts"].get(cmd_id, 0) or 0)
+        except (TypeError, ValueError):
+            count = 0
+        palette_cfg["counts"][cmd_id] = count + 1
+        self.save_config()
+
+    def toggle_command_pin(self, cmd_id):
+        if not cmd_id:
+            return
+        palette_cfg = self._palette_config()
+        if cmd_id in palette_cfg["pinned"]:
+            palette_cfg["pinned"].remove(cmd_id)
+        else:
+            palette_cfg["pinned"].append(cmd_id)
+        self.save_config()
+
+    def collect_all_commands(self):
+        cmds = [
+            {
+                "id": "sys:reload",
+                "title": tr("重新扫描并加载模块", "Rescan & Reload Modules"),
+                "subtitle": tr("内置动作", "Built-in"),
+                "keywords": ["刷新", "重载", "扫描", "reload", "rescan"],
+                "icon": "🔄",
+                "priority": 10,
+                "kind": "system",
+                "callback": self.rescan_all,
+            },
+            {
+                "id": "sys:manager",
+                "title": tr("模块与分类管理", "Module & Category Manager"),
+                "subtitle": tr("设置 / 启用禁用 / 排序", "Settings / Enable / Order"),
+                "keywords": ["管理", "模块", "分类", "配置", "manager"],
+                "icon": "⚙️",
+                "priority": 12,
+                "kind": "system",
+                "callback": self.open_module_manager,
+            },
+            {
+                "id": "sys:shortcuts",
+                "title": tr("快捷键设置与冲突检测", "Shortcut Settings & Conflicts"),
+                "subtitle": tr("设置 / 检测与 QGIS 冲突", "Settings / Conflict Check"),
+                "keywords": ["快捷键", "冲突", "shortcut", "conflict"],
+                "icon": "⌨️",
+                "priority": 14,
+                "kind": "system",
+                "callback": self.open_shortcut_settings,
+            },
+            {
+                "id": "sys:tasks",
+                "title": tr("任务与操作日志", "Task & Operation Log"),
+                "subtitle": tr("进度 / 结果 / 输出目录", "Progress / Results / Output"),
+                "keywords": ["任务", "日志", "进度", "输出", "tasks", "log"],
+                "icon": "📋",
+                "priority": 16,
+                "kind": "system",
+                "callback": self.open_task_log,
+            },
+            {
+                "id": "sys:sidebar",
+                "title": tr("切换左侧分类书签栏", "Toggle Left Category Sidebar"),
+                "subtitle": tr("视图", "View"),
+                "keywords": ["书签", "侧边栏", "收起", "展开", "sidebar"],
+                "icon": "📑",
+                "priority": 20,
+                "kind": "system",
+                "callback": self.toggle_left_sidebar,
+            },
+            {
+                "id": "sys:context_bar",
+                "title": tr("显示/隐藏当前图层建议", "Show/Hide Layer Suggestions"),
+                "subtitle": tr("视图", "View"),
+                "keywords": ["图层", "建议", "上下文", "context", "layer"],
+                "icon": "💡",
+                "priority": 22,
+                "kind": "system",
+                "callback": self.toggle_context_bar,
+            },
+            {
+                "id": "sys:toggle_window",
+                "title": tr("显示/隐藏 Pro Toolbox 工具箱", "Show/Hide Pro Toolbox"),
+                "subtitle": tr("视图", "View"),
+                "keywords": ["工具箱", "显示", "隐藏", "toggle", "dock"],
+                "icon": "🛠️",
+                "priority": 24,
+                "kind": "system",
+                "callback": self.toggle_window,
+            },
+        ]
+
+        disabled = set(self.config.get("disabled_modules", []))
+        aliases = self.config.get("command_aliases")
+        if not isinstance(aliases, dict):
+            aliases = {}
+        for info in self._get_discovered():
+            rel_id = info["rel_id"]
+            if rel_id in disabled:
+                continue
+            cls = info["cls"]
+            title = str(getattr(cls, "title", cls.__name__))
+            cat = format_folder_display(info["category"], self.config)
+            base = os.path.basename(rel_id)
+            keywords = [title, base, rel_id, cat] + get_default_module_keywords(rel_id)
+            extra = aliases.get(rel_id) or aliases.get(base) or []
+            if isinstance(extra, str):
+                keywords.append(extra)
+            elif isinstance(extra, (list, tuple)):
+                keywords.extend(str(x) for x in extra if x)
+            cmds.append({
+                "id": f"mod:{rel_id}",
+                "title": title,
+                "subtitle": f"{cat} · {rel_id}",
+                "keywords": keywords,
+                "icon": "🧩",
+                "priority": 30,
+                "kind": "module",
+                "callback": lambda r=rel_id: self.activate_module_by_rel_id(r),
+            })
+
+        for addon, rel_id in zip(self.loaded_addons, self.loaded_rel_ids):
+            mod_title = str(getattr(addon, "title", rel_id))
+            fn = getattr(addon, "get_commands", None)
+            if not callable(fn):
+                continue
+            try:
+                addon_cmds = fn() or []
+            except Exception as exc:
+                log_ignored(f"main.py:get_commands:{rel_id}", exc)
+                addon_cmds = []
+            for ac in addon_cmds:
+                if not isinstance(ac, dict) or not ac.get("title"):
+                    continue
+                ac_id = ac.get("id") or ac["title"]
+                handler = ac.get("callback")
+                raw_keywords = ac.get("keywords") or []
+                if isinstance(raw_keywords, str):
+                    extra_keywords = [raw_keywords]
+                else:
+                    extra_keywords = [str(x) for x in raw_keywords if x]
+                keywords = extra_keywords + [mod_title, rel_id, os.path.basename(rel_id)]
+
+                def _run(r=rel_id, h=handler):
+                    self.activate_module_by_rel_id(r)
+                    if callable(h):
+                        h()
+
+                cmds.append({
+                    "id": f"act:{rel_id}:{ac_id}",
+                    "title": str(ac["title"]),
+                    "subtitle": str(ac.get("subtitle") or mod_title),
+                    "keywords": keywords,
+                    "icon": ac.get("icon", "⚡"),
+                    "priority": 25,
+                    "kind": "action",
+                    "callback": _run,
+                })
+
+        cmds.extend(collect_locate_commands(self))
+        return cmds
+
+    # ------------------------------------------------------------------
+    # Current-layer context suggestions
+    # ------------------------------------------------------------------
+    def _active_layer(self):
+        try:
+            return self.iface.activeLayer()
+        except Exception:
+            return None
+
+    def _connect_layer_signals(self):
+        try:
+            self.iface.currentLayerChanged.connect(self._on_active_layer_changed)
+        except Exception as exc:
+            log_ignored("main.py:_connect_layer_signals", exc)
+        self._watch_vector_selection(self._active_layer())
+
+    def _disconnect_layer_signals(self):
+        try:
+            self.iface.currentLayerChanged.disconnect(self._on_active_layer_changed)
+        except Exception as exc:
+            log_ignored("main.py:_disconnect_layer_signals", exc)
+        self._unwatch_vector_selection()
+
+    def _unwatch_vector_selection(self):
+        layer = self._watched_vector_layer
+        if layer is not None:
+            try:
+                layer.selectionChanged.disconnect(self._on_selection_changed)
+            except Exception as exc:
+                log_ignored("main.py:_unwatch_vector_selection", exc)
+            self._watched_vector_layer = None
+
+    def _watch_vector_selection(self, layer):
+        self._unwatch_vector_selection()
+        if layer is None:
+            return
+        try:
+            if layer.type() == QgsMapLayer.VectorLayer:
+                layer.selectionChanged.connect(self._on_selection_changed)
+                self._watched_vector_layer = layer
+        except Exception as exc:
+            log_ignored("main.py:_watch_vector_selection", exc)
+
+    def _schedule_context_refresh(self):
+        if self._context_timer is not None:
+            self._context_timer.start()
+        else:
+            self.refresh_context_suggestions()
+
+    def _on_selection_changed(self, *_args):
+        self._schedule_context_refresh()
+
+    def _on_active_layer_changed(self, layer):
+        self._watch_vector_selection(layer)
+        self._schedule_context_refresh()
+
+    def _find_rel_id_by_basename(self, basenames):
+        disabled = set(self.config.get("disabled_modules", []))
+        return find_module_rel_id(self._get_discovered(), basenames, disabled=disabled)
+
+    def _apply_context_bar_visibility(self):
+        if self.context_bar is None:
+            return
+        shown = bool(self.config.get("show_context_bar", True))
+        self.context_bar.setVisible(shown)
+        if shown:
+            self.refresh_context_suggestions()
+
+    def toggle_context_bar(self):
+        self.config["show_context_bar"] = not bool(self.config.get("show_context_bar", True))
+        self.save_config()
+        self._apply_context_bar_visibility()
+
+    def refresh_context_suggestions(self, *_args):
+        if self.context_bar is None:
+            return
+        layer = self._active_layer()
+        try:
+            kind = detect_layer_kind(layer)
+        except Exception as exc:
+            log_ignored("main.py:refresh_context_suggestions:kind", exc)
+            kind = "none"
+        suggestions = []
+        seen = set()
+
+        def add(title, callback, dedupe_key=None):
+            title = str(title or "")
+            if not title or len(suggestions) >= 6:
+                return
+            key = dedupe_key if dedupe_key is not None else ("title", title)
+            if key in seen:
+                return
+            seen.add(key)
+            suggestions.append({"title": title, "callback": callback})
+
+        if kind == "none" or layer is None:
+            label = tr("💡 未选中图层", "💡 No active layer")
+            add(tr("➕ 添加数据", "➕ Add Data"), self._open_data_source_manager, dedupe_key="add_data")
+        else:
+            lname = ""
+            try:
+                lname = layer.name()
+            except Exception:
+                lname = ""
+            selected_count = 0
+            try:
+                selected_count = int(layer.selectedFeatureCount())
+            except Exception:
+                selected_count = 0
+            labels = {
+                "raster": tr(f"💡 栅格：{lname}", f"💡 Raster: {lname}"),
+                "vector": tr(f"💡 矢量：{lname}", f"💡 Vector: {lname}"),
+                "vector_selected": tr(
+                    f"💡 矢量：{lname}（已选 {selected_count} 个要素）",
+                    f"💡 Vector: {lname} ({selected_count} selected)",
+                ),
+                "table": tr(f"💡 属性表：{lname}", f"💡 Table: {lname}"),
+                "table_selected": tr(
+                    f"💡 属性表：{lname}（已选 {selected_count} 行）",
+                    f"💡 Table: {lname} ({selected_count} selected)",
+                ),
+            }
+            label = labels.get(kind, tr(f"💡 当前图层：{lname}", f"💡 Active layer: {lname}"))
+
+            covered_modules = set()
+            for addon, rel_id in zip(self.loaded_addons, self.loaded_rel_ids):
+                fn = getattr(addon, "get_context_actions", None)
+                if callable(fn):
+                    try:
+                        actions = fn(layer) or []
+                    except Exception as exc:
+                        log_ignored(f"main.py:get_context_actions:{rel_id}", exc)
+                        actions = []
+                    useful = [a for a in actions if isinstance(a, dict) and a.get("title")]
+                    if useful:
+                        covered_modules.add(rel_id)
+                    for act in useful[:3]:
+                        callback = act.get("callback")
+                        if not callable(callback):
+                            callback = lambda r=rel_id, l=layer: self.activate_module_by_rel_id(r, l)
+                        add(act["title"], callback, dedupe_key=("ctx", rel_id, str(act["title"])))
+                sup = getattr(addon, "supported_layer_types", None) or []
+                if isinstance(sup, str):
+                    sup = [sup]
+                if kind in sup or "any" in sup:
+                    add(
+                        str(getattr(addon, "title", rel_id)),
+                        lambda r=rel_id, l=layer: self.activate_module_by_rel_id(r, l),
+                        dedupe_key=("module", rel_id),
+                    )
+            for rule in DEFAULT_CONTEXT_RULES.get(kind, []):
+                rel_id = self._find_rel_id_by_basename(rule.get("basenames", ()))
+                if not rel_id or rel_id in covered_modules:
+                    continue
+                zh_title, en_title = rule["title"]
+                add(
+                    tr(zh_title, en_title),
+                    lambda r=rel_id, l=layer: self.activate_module_by_rel_id(r, l),
+                    dedupe_key=("module", rel_id),
+                )
+        self.context_bar.update_suggestions(label, suggestions)
+
+    def _open_data_source_manager(self):
+        opener = getattr(self.iface, "openDataSourceManagerPage", None)
+        if callable(opener):
+            try:
+                opener()
+                return
+            except Exception as exc:
+                log_ignored("main.py:_open_data_source_manager:page", exc)
+        try:
+            action = self.iface.mainWindow().findChild(QAction, "mActionDataSourceManager")
+            if action is not None:
+                action.trigger()
+                return
+        except Exception as exc:
+            log_ignored("main.py:_open_data_source_manager:action", exc)
+        try:
+            self.iface.messageBar().pushMessage(
+                tr("提示", "Notice"),
+                tr(
+                    "请通过菜单 图层 → 添加图层 打开数据源管理器。",
+                    "Use Layer → Add Layer to open the Data Source Manager.",
+                ),
+                level=Qgis.Info,
+                duration=4,
+            )
+        except Exception as exc:
+            log_ignored("main.py:_open_data_source_manager:message", exc)
+
+    def _get_discovered(self):
+        if self._discovered_cache is None:
+            self.discover_all_addon_classes()
+        return self._discovered_cache or []
 
     def rescan_all(self):
         self._ensure_default_subfolders()
@@ -2400,6 +1951,11 @@ class ProToolboxPlugin:
 
     def open_shortcut_settings(self):
         ShortcutSettingsDialog(self).exec_()
+
+    def open_task_log(self):
+        if self.task_center is None:
+            return
+        TaskLogDialog(self, self.dock_widget or self.iface.mainWindow()).exec_()
 
     def unload_all_addons(self):
         for addon in self.loaded_addons:
@@ -2473,6 +2029,7 @@ class ProToolboxPlugin:
                     level=Qgis.Warning,
                     duration=5,
                 )
+        self._discovered_cache = discovered
         return discovered
 
     def load_all_addons(self, discovered=None):
@@ -2482,21 +2039,14 @@ class ProToolboxPlugin:
         self.unload_all_addons()
         discovered = list(discovered) if discovered is not None else self.discover_all_addon_classes()
         discovered.sort(key=self._addon_sort_key)
+        self._discovered_cache = discovered
 
         active_nav = self.config.get("active_nav", "all")
         pinned_set = set(self.config.get("pinned_modules", []))
         disabled_set = set(self.config.get("disabled_modules", []))
         enabled = [d for d in discovered if d["rel_id"] not in disabled_set]
 
-        if self.search_keyword:
-            kw = self.search_keyword
-            filtered = [
-                d for d in enabled
-                if kw in getattr(d["cls"], "title", d["cls"].__name__).lower()
-                   or kw in d["rel_id"].lower()
-                   or kw in format_folder_display(d["category"], self.config).lower()
-            ]
-        elif active_nav.startswith("cat:"):
+        if active_nav.startswith("cat:"):
             target_cat = "" if active_nav[4:] == "__root__" else active_nav[4:]
             filtered = [
                 d for d in enabled
@@ -2522,8 +2072,22 @@ class ProToolboxPlugin:
                 addon_instance.shortcut_overrides = dict(
                     self.config.get("shortcut_overrides", {}).get(rel_id, {}) or {}
                 )
-                tab_widget = QWidget()
-                addon_instance.setup_ui(tab_widget)
+                addon_instance.task_center = self.task_center
+                content_widget = QWidget()
+                tab_widget = content_widget
+                addon_instance.setup_ui(content_widget)
+                # Keep a scroll container around pages that do not provide one so
+                # the dock can be narrowed without clipping the module controls.
+                if not content_widget.findChildren(QScrollArea):
+                    scroll = QScrollArea()
+                    scroll.setWidgetResizable(True)
+                    scroll.setFrameShape(QFrame.NoFrame)
+                    scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+                    scroll.setVerticalScrollBarPolicy(Qt.ScrollBarAsNeeded)
+                    scroll.setMinimumWidth(0)
+                    scroll.setStyleSheet("QScrollArea { background: transparent; border: none; }")
+                    scroll.setWidget(content_widget)
+                    tab_widget = scroll
 
                 is_pinned = rel_id in pinned_set
                 title = f"📌 {addon_instance.title}" if is_pinned else addon_instance.title

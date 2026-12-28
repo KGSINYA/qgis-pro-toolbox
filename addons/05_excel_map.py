@@ -780,107 +780,265 @@ class ExcelMapAddon(BaseAddon):
             )
             return
 
-        # 2. Also export the point layer to a local file (SHP) if that option is checked
-        if self.chk_save_vector.isChecked() and self.vector_path_txt.text():
-            try:
-                temp_layer = QgsVectorLayer(f"Point?crs={source_crs.authid()}", "temp_export", "memory")
-                prov = temp_layer.dataProvider()
-                fields = [QgsField(str(col), QVariant.String) for col in self.excel_df.columns]
-                prov.addAttributes(fields)
-                temp_layer.updateFields()
-
-                temp_feats = []
-                for index, row in self.excel_df.iterrows():
-                    lon = self.clean_coordinate_string(row[lon_col])
-                    lat = self.clean_coordinate_string(row[lat_col])
-                    if lon is not None and lat is not None:
-                        feat = QgsFeature(temp_layer.fields())
-                        for col in self.excel_df.columns:
-                            feat.setAttribute(col, str(row[col]) if not pd.isna(row[col]) else "")
-                        feat.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(lon, lat)))
-                        temp_feats.append(feat)
-                prov.addFeatures(temp_feats)
-
-                vec_path = self.vector_path_txt.text()
-                options = QgsVectorFileWriter.SaveVectorOptions()
-                options.driverName = "ESRI Shapefile"
-                options.fileEncoding = "UTF-8"
-                QgsVectorFileWriter.writeAsVectorFormatV2(temp_layer, vec_path,
-                                                          QgsProject.instance().transformContext(), options)
-            except Exception as e:
-                print(tr(f"导出SHP出错: {e}", f"Error exporting the SHP: {e}"))
-
-        # 3. Batch export the image set (automatically adapted to the canvas CRS)
-        if self.chk_export_images.isChecked():
-            out_dir = self.img_dir_txt.text()
-            if not out_dir:
-                QMessageBox.warning(self.dock_widget, tr("警告", "Warning"), tr("请先选择图片集保存文件夹！", "Choose the folder for the image set first!"))
-                return
+        save_vector = self.chk_save_vector.isChecked() and bool(self.vector_path_txt.text())
+        export_images = self.chk_export_images.isChecked()
+        out_dir = self.img_dir_txt.text() if export_images else ""
+        if export_images and not out_dir:
+            QMessageBox.warning(
+                self.dock_widget,
+                tr("警告", "Warning"),
+                tr("请先选择图片集保存文件夹！", "Choose the folder for the image set first!"),
+            )
+            return
+        if not save_vector and not export_images:
+            QMessageBox.information(
+                self.dock_widget,
+                tr("完成", "Done"),
+                tr(f"已成功解析 {len(valid_points)} 个坐标点数据！",
+                   f"Parsed {len(valid_points)} coordinate points successfully!"),
+            )
+            return
+        if out_dir:
             os.makedirs(out_dir, exist_ok=True)
 
-            margin_percent = self.spin_margin.value() / 100.0
+        vector_path = self.vector_path_txt.text() if save_vector else ""
+        output_dir = out_dir if export_images else os.path.dirname(os.path.abspath(vector_path))
+        total_steps = (1 if save_vector else 0) + (len(valid_points) if export_images else 0)
+        total_steps = max(1, total_steps)
+        try:
+            import shutil
+            free_bytes = shutil.disk_usage(output_dir).free
+            free_text = (
+                f"{free_bytes / (1024 ** 3):.1f} GB"
+                if free_bytes >= 1024 ** 3
+                else f"{free_bytes / (1024 ** 2):.0f} MB"
+            )
+        except Exception:
+            free_text = tr("未知", "unknown")
+        preflight_zh = [f"将处理 {len(valid_points)} 个有效坐标点", f"源坐标系：{source_crs.authid()}"]
+        preflight_en = [f"{len(valid_points)} valid coordinate point(s) will be processed", f"Source CRS: {source_crs.authid()}"]
+        if save_vector:
+            overwrite = os.path.exists(vector_path)
+            preflight_zh.append(
+                ("⚠️ 点矢量文件已存在，将被覆盖：" if overwrite else "点矢量输出：") + vector_path
+            )
+            preflight_en.append(
+                ("⚠️ Existing point Shapefile will be overwritten: " if overwrite else "Point Shapefile output: ") + vector_path
+            )
+        if export_images:
             dpi_text = self.dpi_combo.currentText()
-            dpi = 300 if "300" in dpi_text else (150 if "150" in dpi_text else 96)
-
-            self.btn_excel_run.setEnabled(False)
-            self.btn_excel_run.setText(tr("⏳ 正在根据表格坐标与可见图层批量出图...", "⏳ Rendering maps for the table coordinates and visible layers..."))
-            success_count = 0
-
-            canvas = self.iface.mapCanvas()
-            canvas_crs = canvas.mapSettings().destinationCrs()
-            need_transform = (source_crs != canvas_crs and canvas_crs.isValid())
-            if need_transform:
-                transform = QgsCoordinateTransform(source_crs, canvas_crs, QgsProject.instance())
-
-            # Adaptive base view radius: 0.0015 degrees for a geographic canvas, 150 metres for a projected one
-            base_delta = 0.0015 if canvas_crs.isGeographic() else 150.0
-
-            for pt in valid_points:
-                pt_xy = QgsPointXY(pt["x"], pt["y"])
-                if need_transform:
+            preflight_zh.append(f"批量出图：{len(valid_points)} 张，DPI {dpi_text}，输出到 {out_dir}")
+            preflight_en.append(f"Batch maps: {len(valid_points)} image(s), DPI {dpi_text}, output to {out_dir}")
+            preflight_zh.append(f"输出目录可写：{os.access(out_dir, os.W_OK)} · 剩余空间：{free_text}")
+            preflight_en.append(f"Output folder writable: {os.access(out_dir, os.W_OK)} · Free space: {free_text}")
+        preflight_zh.append("\n确认开始吗？")
+        preflight_en.append("\nProceed?")
+        reply = QMessageBox.question(
+            self.dock_widget,
+            tr("导出预检", "Export Preflight"),
+            tr("\n".join(preflight_zh), "\n".join(preflight_en)),
+            QMessageBox.Yes | QMessageBox.No,
+            QMessageBox.No,
+        )
+        if reply != QMessageBox.Yes:
+            return
+        task_center = getattr(self, "task_center", None)
+        task = None
+        if task_center is not None:
+            task = task_center.start_task(
+                tr("表格转点与批量出图", "Table to points & batch maps"),
+                kind="export",
+                total=total_steps,
+                cancellable=True,
+                output_dir=output_dir,
+            )
+        self.btn_excel_run.setEnabled(False)
+        step_offset = 0
+        rendered_count = 0
+        shp_error = ""
+        cancelled = False
+        try:
+            if save_vector:
+                if task is not None:
+                    if task.is_cancelled():
+                        cancelled = True
+                    else:
+                        task.set_progress(
+                            0,
+                            total_steps,
+                            tr("正在导出点矢量 Shapefile...", "Exporting point Shapefile..."),
+                        )
+                        QApplication.processEvents()
+                if not cancelled:
                     try:
-                        pt_xy = transform.transform(pt_xy)
+                        temp_layer = QgsVectorLayer(
+                            f"Point?crs={source_crs.authid()}", "temp_export", "memory"
+                        )
+                        prov = temp_layer.dataProvider()
+                        fields = [QgsField(str(col), QVariant.String) for col in self.excel_df.columns]
+                        prov.addAttributes(fields)
+                        temp_layer.updateFields()
+
+                        temp_feats = []
+                        for index, row in self.excel_df.iterrows():
+                            if task is not None and task.is_cancelled():
+                                cancelled = True
+                                break
+                            lon = self.clean_coordinate_string(row[lon_col])
+                            lat = self.clean_coordinate_string(row[lat_col])
+                            if lon is not None and lat is not None:
+                                feat = QgsFeature(temp_layer.fields())
+                                for col in self.excel_df.columns:
+                                    feat.setAttribute(col, str(row[col]) if not pd.isna(row[col]) else "")
+                                feat.setGeometry(QgsGeometry.fromPointXY(QgsPointXY(lon, lat)))
+                                temp_feats.append(feat)
+                        if not cancelled:
+                            prov.addFeatures(temp_feats)
+                            options = QgsVectorFileWriter.SaveVectorOptions()
+                            options.driverName = "ESRI Shapefile"
+                            options.fileEncoding = "UTF-8"
+                            result = QgsVectorFileWriter.writeAsVectorFormatV2(
+                                temp_layer,
+                                vector_path,
+                                QgsProject.instance().transformContext(),
+                                options,
+                            )
+                            error_code = result[0] if isinstance(result, tuple) else result
+                            if error_code != QgsVectorFileWriter.NoError:
+                                shp_error = tr(f"SHP 导出失败 (错误码 {error_code})", f"Shapefile export failed (code {error_code})")
+                    except Exception as exc:
+                        shp_error = str(exc)
+                        log_ignored("addons/05_excel_map.py:excel_run_task:shp", exc)
+                    step_offset = 1
+                    if task is not None and not cancelled:
+                        task.set_progress(step_offset, total_steps)
+
+            if export_images and not cancelled:
+                margin_percent = self.spin_margin.value() / 100.0
+                dpi_text = self.dpi_combo.currentText()
+                dpi = 300 if "300" in dpi_text else (150 if "150" in dpi_text else 96)
+
+                self.btn_excel_run.setText(
+                    tr("⏳ 正在根据表格坐标与可见图层批量出图...",
+                       "⏳ Rendering maps for the table coordinates and visible layers...")
+                )
+                canvas = self.iface.mapCanvas()
+                canvas_crs = canvas.mapSettings().destinationCrs()
+                need_transform = (source_crs != canvas_crs and canvas_crs.isValid())
+                if need_transform:
+                    transform = QgsCoordinateTransform(source_crs, canvas_crs, QgsProject.instance())
+                base_delta = 0.0015 if canvas_crs.isGeographic() else 150.0
+
+                for pt_index, pt in enumerate(valid_points, start=1):
+                    if task is not None:
+                        if task.is_cancelled():
+                            cancelled = True
+                            break
+                        task.set_progress(
+                            step_offset + pt_index - 1,
+                            total_steps,
+                            tr(f"正在出图 {pt_index}/{len(valid_points)}：{pt['name']}",
+                               f"Rendering map {pt_index}/{len(valid_points)}: {pt['name']}"),
+                        )
+                        QApplication.processEvents()
+                    pt_xy = QgsPointXY(pt["x"], pt["y"])
+                    if need_transform:
+                        try:
+                            pt_xy = transform.transform(pt_xy)
+                        except Exception as exc:  # nosec B110
+                            log_ignored("addons/05_excel_map.py:842", exc)
+                            continue
+
+                    rect = QgsRectangle(pt_xy, pt_xy)
+                    rect.grow(base_delta * (1 + margin_percent))
+                    base_size = canvas.size()
+                    scale_factor = dpi / 96.0
+                    img_width = int(base_size.width() * scale_factor)
+                    img_height = int(base_size.height() * scale_factor)
+
+                    map_settings = canvas.mapSettings()
+                    map_settings.setExtent(rect)
+                    map_settings.setOutputSize(QSize(img_width, img_height))
+
+                    image = QImage(QSize(img_width, img_height), QImage.Format_ARGB32_Premultiplied)
+                    image.setDotsPerMeterX(int(dpi / 0.0254))
+                    image.setDotsPerMeterY(int(dpi / 0.0254))
+                    image.fill(Qt.white)
+
+                    painter = QPainter(image)
+                    painter.setRenderHint(QPainter.Antialiasing)
+                    job = QgsMapRendererCustomPainterJob(map_settings, painter)
+                    loop = QEventLoop()
+                    job.finished.connect(loop.quit)
+                    job.start()
+                    loop.exec_()
+                    painter.end()
+
+                    out_path = os.path.join(out_dir, f"{pt['name']}.png")
+                    try:
+                        image.save(out_path, "PNG")
+                        rendered_count += 1
                     except Exception as exc:  # nosec B110
-                        log_ignored("addons/05_excel_map.py:842", exc)
-                        continue
-
-                rect = QgsRectangle(pt_xy, pt_xy)
-                rect.grow(base_delta * (1 + margin_percent))
-
-                base_size = canvas.size()
-                scale_factor = dpi / 96.0
-                img_width = int(base_size.width() * scale_factor)
-                img_height = int(base_size.height() * scale_factor)
-
-                map_settings = canvas.mapSettings()
-                map_settings.setExtent(rect)
-                map_settings.setOutputSize(QSize(img_width, img_height))
-
-                image = QImage(QSize(img_width, img_height), QImage.Format_ARGB32_Premultiplied)
-                image.setDotsPerMeterX(int(dpi / 0.0254))
-                image.setDotsPerMeterY(int(dpi / 0.0254))
-                image.fill(Qt.white)
-
-                painter = QPainter(image)
-                painter.setRenderHint(QPainter.Antialiasing)
-
-                job = QgsMapRendererCustomPainterJob(map_settings, painter)
-                loop = QEventLoop()
-                job.finished.connect(loop.quit)
-                job.start()
-                loop.exec_()
-                painter.end()
-
-                out_path = os.path.join(out_dir, f"{pt['name']}.png")
-                try:
-                    image.save(out_path, "PNG")
-                    success_count += 1
-                except Exception as exc:  # nosec B110
-                    log_ignored("addons/05_excel_map.py:876", exc)
-
+                        log_ignored("addons/05_excel_map.py:876", exc)
+                if task is not None and not cancelled:
+                    task.set_progress(total_steps, total_steps)
+        except Exception as exc:
+            log_ignored("addons/05_excel_map.py:excel_run_task", exc)
+            if task is not None:
+                task.finish_failed(error=str(exc), output_dir=output_dir)
+            self.iface.messageBar().pushMessage(
+                tr("导出失败", "Export failed"),
+                str(exc),
+                level=Qgis.Critical,
+                duration=5,
+            )
+            return
+        finally:
             self.btn_excel_run.setEnabled(True)
-            self.btn_excel_run.setText(tr("📋 开始清洗数据、建点与出图", "📋 Clean data, build points and export maps"))
-            QMessageBox.information(self.dock_widget, tr("导出完成", "Export finished"),
-                                    tr(f"成功处理 {len(valid_points)} 个坐标点\n成功基于当前可见图层导出图片: {success_count} 张\n路径: {out_dir}", f"Processed {len(valid_points)} coordinate points\nRendered {success_count} images from the currently visible layers\nFolder: {out_dir}"))
+            self.btn_excel_run.setText(
+                tr("📋 开始清洗数据、建点与出图", "📋 Clean data, build points and export maps")
+            )
+
+        if cancelled:
+            if task is not None:
+                task.finish_cancelled(
+                    message=tr("已取消表格转点与批量出图", "Table-to-points export cancelled")
+                )
+            self.iface.messageBar().pushMessage(
+                tr("已取消", "Cancelled"),
+                tr("已取消表格转点与批量出图。", "Table-to-points export was cancelled."),
+                level=1,
+                duration=3,
+            )
+            return
+
+        if export_images:
+            summary_msg = tr(
+                f"成功处理 {len(valid_points)} 个坐标点\n成功基于当前可见图层导出图片: {rendered_count} 张\n路径: {out_dir}",
+                f"Processed {len(valid_points)} coordinate points\nRendered {rendered_count} images from the currently visible layers\nFolder: {out_dir}",
+            )
+            if shp_error:
+                summary_msg += tr(f"\n点矢量导出提示: {shp_error}", f"\nPoint Shapefile note: {shp_error}")
+            if task is not None:
+                if rendered_count == 0:
+                    task.finish_failed(error=summary_msg.replace("\n", " · "), output_dir=out_dir)
+                else:
+                    task.finish_success(message=summary_msg.replace("\n", " · "), output_dir=out_dir)
+            QMessageBox.information(self.dock_widget, tr("导出完成", "Export finished"), summary_msg)
         else:
-            QMessageBox.information(self.dock_widget, tr("完成", "Done"), tr(f"已成功解析 {len(valid_points)} 个坐标点数据！", f"Parsed {len(valid_points)} coordinate points successfully!"))
+            summary_msg = tr(
+                f"已成功解析 {len(valid_points)} 个坐标点数据！",
+                f"Parsed {len(valid_points)} coordinate points successfully!",
+            )
+            if task is not None:
+                if shp_error:
+                    task.finish_failed(error=shp_error, output_dir=output_dir)
+                else:
+                    task.finish_success(
+                        message=tr(
+                            f"已处理 {len(valid_points)} 个坐标点并导出点矢量",
+                            f"Processed {len(valid_points)} points and exported Shapefile",
+                        ),
+                        output_dir=output_dir,
+                    )
+            QMessageBox.information(self.dock_widget, tr("完成", "Done"), summary_msg)
